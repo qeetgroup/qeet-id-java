@@ -13,6 +13,7 @@ import com.qeetgroup.qeetid.internal.Transport;
  */
 public final class Organizations {
   private final Transport http;
+  private final TestOrganizations testOrganizations;
 
   /**
    * Used by the client; get this from {@code qeetId.organizations()}.
@@ -21,6 +22,16 @@ public final class Organizations {
    */
   public Organizations(Transport http) {
     this.http = http;
+    this.testOrganizations = new TestOrganizations(http);
+  }
+
+  /**
+   * The organization's test organizations.
+   *
+   * @return the test organizations
+   */
+  public TestOrganizations testOrganizations() {
+    return testOrganizations;
   }
 
   /**

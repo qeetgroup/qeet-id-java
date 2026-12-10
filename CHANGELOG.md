@@ -6,6 +6,14 @@ All notable changes to the Qeet ID Java SDK are documented here. The format foll
 
 ## [Unreleased]
 
+### Added
+
+- **Test organizations:** `qeetId.organizations().testOrganizations()`, with `list(organizationId)` and
+  `get(organizationId, testOrganizationId)`. `Organization` gains `parentOrganizationId`, set only on a test
+  organization. Creating, joining, resetting and deleting one refuse API keys, so they aren't wrapped.
+- **`test_organization`:** `AccessTokenClaims.testOrganization()` and `Introspection.testOrganization()`, true on a
+  token issued in a test organization.
+
 ## [0.2.0] — 2026-11-21
 
 Follows the API's rename of tenant to organization, and its single OAuth token endpoint. The API accepts no old names

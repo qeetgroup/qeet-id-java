@@ -2049,6 +2049,24 @@ class ResourceRequestsTest {
             false,
             true),
         row(
+            "TestOrganizations.list",
+            qeetId -> qeetId.organizations().testOrganizations().list("p1"),
+            "GET",
+            "/v1/organizations/p1/test-organizations",
+            null,
+            null,
+            false,
+            true),
+        row(
+            "TestOrganizations.get",
+            qeetId -> qeetId.organizations().testOrganizations().get("p1", "p2"),
+            "GET",
+            "/v1/organizations/p1/test-organizations/p2",
+            null,
+            null,
+            false,
+            true),
+        row(
             "Users.create",
             qeetId ->
                 qeetId

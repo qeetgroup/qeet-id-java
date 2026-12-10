@@ -126,8 +126,17 @@ class TokenVerifierTest {
     assertEquals("app_1", verified.clientId());
     assertEquals(1, verified.exchangeDepth());
     assertEquals(Map.of("plan", "pro"), verified.customClaims());
+    assertFalse(verified.testOrganization());
     assertEquals("GET", server.onlyRequest().method());
     assertEquals("/.well-known/jwks.json", server.onlyRequest().path());
+  }
+
+  @Test
+  void readsTheTestOrganizationClaim() {
+    serveKeys(key1);
+    Map<String, Object> claims = claims();
+    claims.put("test_organization", true);
+    assertTrue(verifier().verify(Jwts.token(key1, Map.of(), claims)).testOrganization());
   }
 
   @Test

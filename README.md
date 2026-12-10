@@ -198,6 +198,23 @@ qeetId.users().update(userId, UserUpdateParams.builder().phone(null).build());
 The SDK covers the calls an API key may make. A person's own account (their sessions, factors, passkeys, email changes)
 is theirs to manage through the hosted pages.
 
+### 🧪 Test organizations
+
+A test organization is an organization of its own for development or staging, under yours: its people, applications
+and settings are its own, it has your plan, and it isn't billed. An API key may list and read them. Creating, joining,
+resetting and deleting one are a person's actions in the console, and refuse an API key
+(`organization.test_needs_person`, or `step_up_required`), so the SDK doesn't wrap them.
+
+```java
+ListResult<Organization> tests = qeetId.organizations().testOrganizations().list(organizationId);
+Organization staging = qeetId.organizations().testOrganizations().get(organizationId, testOrganizationId);
+staging.parentOrganizationId();   // the parent; null on any other organization
+```
+
+Every token issued in a test organization carries `test_organization: true`: `AccessTokenClaims.testOrganization()`
+and `Introspection.testOrganization()` are true there and false anywhere else, so your API can tell a test sign-in from
+a real one. Billing changes inside one throw `ConflictException` with `code()` `organization.test_billed_by_parent`.
+
 ## 🚨 Errors
 
 Every failure is an unchecked exception. Catch the class, or branch on `code()`, never on the message.

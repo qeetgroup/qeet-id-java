@@ -12,6 +12,7 @@ import com.qeetgroup.qeetid.exception.AuthenticationException;
 import com.qeetgroup.qeetid.exception.OAuthException;
 import com.qeetgroup.qeetid.exception.PermissionDeniedException;
 import com.qeetgroup.qeetid.exception.RateLimitException;
+import com.qeetgroup.qeetid.jwt.DelegationActor;
 import com.qeetgroup.qeetid.testing.MockServer;
 import com.qeetgroup.qeetid.testing.TestClients;
 import java.time.Instant;
@@ -248,6 +249,39 @@ class OAuthTest {
     assertEquals("/v1/oauth/bc-authorize", server.lastRequest().path());
     assertEquals(
         List.of("meera@brightleaffoods.in"), server.lastRequest().form().get("login_hint"));
+  }
+
+  @Test
+  void introspectionExplainsADelegationChain() {
+    server.enqueue(
+        200,
+        "{\"active\":true,\"sub\":\"u_1\",\"exchange_depth\":2,"
+            + "\"act\":{\"sub\":\"agent-b\",\"actor_type\":\"agent\",\"agent_id\":\"agent-b\","
+            + "\"act\":{\"sub\":\"agent-a\",\"actor_type\":\"agent\",\"agent_id\":\"agent-a\"}},"
+            + "\"delegation\":{\"token_id\":\"t2\",\"subject\":{\"sub\":\"u_1\",\"actor_type\":\"user\"},"
+            + "\"chain\":[],\"scope\":[\"files.read\"],\"depth\":2,\"max_depth\":2,\"complete\":true,\"hops\":[],"
+            + "\"summary\":\"agent agent-a, then agent agent-b acts for user u_1\",\"trace\":[\"subject: user u_1\"]}}");
+    Introspection answer =
+        qeetId.oauth().introspect("at_1", client, null, true, RequestOptions.none());
+    assertEquals(List.of("true"), server.lastRequest().form().get("explain"));
+    assertTrue(answer.delegated());
+    assertEquals(2, answer.exchangeDepth());
+    assertEquals(
+        List.of("agent-a", "agent-b"),
+        answer.delegationChain().stream().map(DelegationActor::sub).toList());
+    DelegationExplanation explained = answer.delegation();
+    assertTrue(explained != null && explained.complete() && explained.depth() == 2);
+    assertEquals("user", explained.subject().actorType());
+  }
+
+  @Test
+  void introspectionWithoutExplainSendsNone() {
+    server.enqueue(200, "{\"active\":true,\"sub\":\"u_1\"}");
+    Introspection answer = qeetId.oauth().introspect("at_1", client);
+    assertNull(server.lastRequest().form().get("explain"));
+    assertFalse(answer.delegated());
+    assertTrue(answer.delegationChain().isEmpty());
+    assertNull(answer.delegation());
   }
 
   @Test

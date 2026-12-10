@@ -6,6 +6,16 @@ All notable changes to the Qeet ID Java SDK are documented here. The format foll
 
 ## [Unreleased]
 
+### Added
+
+- **Delegation chains (RFC 8693).** `AccessTokenClaims.delegationChain()` and `Introspection.delegationChain()` list the
+  actors (`DelegationActor`: `sub`, `actorType`, `agentId`) from the first to act for the person to the current one;
+  `delegated()` says whether anyone acts, and `Introspection.exchangeDepth()` how deep the token is.
+  `oauth().introspect(token, client, hint, true, options)` asks for `Introspection.delegation()`, the chain explained
+  hop by hop with each scope removed and why, a summary and trace lines.
+- **`applications().delegation()`:** `getPolicy` and `setPolicy` (`DelegationPolicyParams`, `MayAct`) for the
+  organization's ceilings, and `explain` for one delegated token by its jti.
+
 ## [0.2.0] — 2026-11-21
 
 Follows the API's rename of tenant to organization, and its single OAuth token endpoint. The API accepts no old names

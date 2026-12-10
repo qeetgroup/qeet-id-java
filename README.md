@@ -424,6 +424,41 @@ To call the API as a service principal rather than with an API key, let the clie
 QeetID qeetId = QeetID.builder().clientCredentials(clientId, clientSecret).build();
 ```
 
+### 🤖 Agents acting for people: delegation chains
+
+`tokenExchangeGrant` with an `actorToken` hands a person's work to an AI agent (RFC 8693). The token keeps the person
+as `sub` and names the agent in `act`; when the agent hands work on, the sub-agent goes outermost and the agent nests
+beneath it. Scopes only ever narrow: the person's, what the agent holds, the organization's list.
+
+```java
+// The planner agent acts for Ada; then it hands one task to the writer agent.
+TokenResponse forPlanner = qeetId.oauth().tokenExchangeGrant(TokenExchangeGrantParams.builder()
+    .clientId(appId).clientSecret(appSecret).subjectToken(adasToken).actorToken(plannerToken).build());
+TokenResponse forWriter = qeetId.oauth().tokenExchangeGrant(TokenExchangeGrantParams.builder()
+    .clientId(appId).clientSecret(appSecret).subjectToken(forPlanner.accessToken())
+    .actorToken(writerToken).scope("files.read").build());
+
+// In the MCP server: who is acting, first to last, and why the token holds what it holds.
+AccessTokenClaims claims = verifier.verify(bearerToken);
+for (DelegationActor actor : claims.delegationChain()) {   // the planner first, then the writer
+  log.info("{} {} acts for {}", actor.actorType(), actor.sub(), claims.subject());
+}
+Introspection explained = qeetId.oauth().introspect(bearerToken, new OAuthClient(mcpId, mcpSecret), null, true, RequestOptions.none());
+explained.delegation().summary();   // "agent …, then agent … acts for user … with files.read, …"
+```
+
+Introspection answers inactive as soon as any agent in the chain is suspended or stopped by the kill switch. The
+organization's ceilings, and the explanation of any delegated token from its audit event:
+
+```java
+qeetId.applications().delegation().setPolicy(orgId, DelegationPolicyParams.builder()
+    .maxDepth(2)                                     // person → agent → sub-agent, no deeper
+    .scopes(List.of("files.read", "mail.draft"))     // the only scopes agents may be given
+    .mayAct(new MayAct(List.of("agent"), null, "sponsor"))
+    .build());
+DelegationExplanation why = qeetId.applications().delegation().explain(orgId, tokenIdFromAuditEvent);
+```
+
 ## 🗂️ Directory sign-in
 
 `ldapConnections().authenticate` signs a person in with their directory password. The result is tokens, or a

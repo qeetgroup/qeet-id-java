@@ -36,6 +36,7 @@ import com.qeetgroup.qeetid.developer.WebhookDeliveryListParams;
 import com.qeetgroup.qeetid.developer.WebhookUpdateParams;
 import com.qeetgroup.qeetid.federation.AdminPortalLinkCreateParams;
 import com.qeetgroup.qeetid.federation.ApplicationUpdateParams;
+import com.qeetgroup.qeetid.federation.DelegationPolicyParams;
 import com.qeetgroup.qeetid.federation.LdapConnectionCreateParams;
 import com.qeetgroup.qeetid.federation.LdapConnectionUpdateParams;
 import com.qeetgroup.qeetid.federation.OAuthGrantListParams;
@@ -1102,6 +1103,37 @@ class ResourceRequestsTest {
             qeetId -> qeetId.adminPortalLinks().revoke("p1", "p2"),
             "DELETE",
             "/v1/organizations/p1/admin-portal/links/p2",
+            null,
+            null,
+            false,
+            true),
+        row(
+            "Delegation.getPolicy",
+            qeetId -> qeetId.applications().delegation().getPolicy("p1"),
+            "GET",
+            "/v1/organizations/p1/oidc/delegation-policy",
+            null,
+            null,
+            false,
+            true),
+        row(
+            "Delegation.setPolicy",
+            qeetId ->
+                qeetId
+                    .applications()
+                    .delegation()
+                    .setPolicy("p1", DelegationPolicyParams.builder().maxDepth(2).build()),
+            "PUT",
+            "/v1/organizations/p1/oidc/delegation-policy",
+            null,
+            "{\"max_depth\":2}",
+            false,
+            true),
+        row(
+            "Delegation.explain",
+            qeetId -> qeetId.applications().delegation().explain("p1", "p2"),
+            "GET",
+            "/v1/organizations/p1/oidc/delegations/p2",
             null,
             null,
             false,

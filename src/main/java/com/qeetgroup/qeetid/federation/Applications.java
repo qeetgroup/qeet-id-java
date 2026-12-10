@@ -17,6 +17,7 @@ import org.jspecify.annotations.Nullable;
 public final class Applications {
   private final Transport http;
   private final OAuthResources resources;
+  private final Delegation delegation;
 
   /**
    * Used by the client; get this from {@code qeetId.applications()}.
@@ -26,6 +27,7 @@ public final class Applications {
   public Applications(Transport http) {
     this.http = http;
     this.resources = new OAuthResources(http);
+    this.delegation = new Delegation(http);
   }
 
   /**
@@ -35,6 +37,15 @@ public final class Applications {
    */
   public OAuthResources resources() {
     return resources;
+  }
+
+  /**
+   * The organization's delegation policy, and explanations of its delegated tokens.
+   *
+   * @return the delegation resource
+   */
+  public Delegation delegation() {
+    return delegation;
   }
 
   /**

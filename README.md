@@ -390,6 +390,29 @@ TokenGuard guard = qeetId.oauth().tokenGuard("https://mcp.brightleaffoods.in",
 Introspection token = guard.verify(bearerToken, "files:read");   // AuthenticationException or PermissionDeniedException
 ```
 
+### 🛰️ MCP servers
+
+An MCP server serves RFC 9728 metadata that names Qeet ID, and answers a refused token with a `WWW-Authenticate`
+header pointing to it (MCP authorization, revision 2025-11-25):
+
+```java
+String resource = "https://mcp.brightleaffoods.in";   // the RFC 8707 resource your organization registered
+String json = ProtectedResourceMetadata.of(resource, issuer, List.of("files:read")).toJson();
+// serve json at /.well-known/oauth-protected-resource
+
+try {
+  guard.verify(bearerToken, "files:read");
+} catch (QeetIDException e) {
+  BearerChallenge challenge = BearerChallenge.forError(e, resource + "/.well-known/oauth-protected-resource", "files:read");
+  // answer challenge.status() with WWW-Authenticate: challenge.header()
+}
+```
+
+MCP clients register themselves (a client ID metadata document, or `qeetId.oauth().registerClient(...)`, RFC 7591)
+and join your organization on their first sign-in, unverified. `qeetId.applications().setSelfRegistrationPolicy(...)`
+decides which may (approval mode `open`, `approval` or `trusted_only`, trusted domains, scopes), and
+`qeetId.applications().approve(organizationId, applicationId)` lets one waiting for approval in.
+
 ## 🤝 OAuth
 
 ```java

@@ -188,6 +188,7 @@ import com.qeetgroup.qeetid.operations.AnalyticsMetric;
 import com.qeetgroup.qeetid.operations.AnalyticsOverview;
 import com.qeetgroup.qeetid.operations.AnalyticsOverviewParams;
 import com.qeetgroup.qeetid.operations.AnalyticsTrendPoint;
+import com.qeetgroup.qeetid.operations.AnomalySuspension;
 import com.qeetgroup.qeetid.operations.AuditAnomaly;
 import com.qeetgroup.qeetid.operations.AuditAnomalyListParams;
 import com.qeetgroup.qeetid.operations.AuditAnomalySettings;
@@ -220,6 +221,8 @@ import com.qeetgroup.qeetid.operations.LogSinkCreateParams;
 import com.qeetgroup.qeetid.operations.LogSinkTestResult;
 import com.qeetgroup.qeetid.operations.OrganizationRateLimits;
 import com.qeetgroup.qeetid.operations.PaymentMethod;
+import com.qeetgroup.qeetid.operations.PrivilegeAlertSettings;
+import com.qeetgroup.qeetid.operations.PrivilegeAlertSettingsUpdateParams;
 import com.qeetgroup.qeetid.operations.RateLimitBucket;
 import com.qeetgroup.qeetid.operations.RateLimitsUpdateParams;
 import com.qeetgroup.qeetid.operations.RetentionPolicy;
@@ -354,7 +357,15 @@ class ModelsTest {
             List.of("s_client_secret_121")),
         record(
             AuditAnomaly.class,
-            "{\"id\": \"s_id_133\", \"organization_id\": \"s_organization_id_134\", \"event_id\": \"s_event_id_135\", \"actor_user_id\": \"s_actor_user_id_136\", \"actor_email\": \"s_actor_email_137\", \"score\": 0.5, \"reasons\": [\"s_reasons_138\"], \"status\": \"s_status_139\", \"resolved_at\": \"2026-11-05T10:00:00Z\", \"resolved_by\": \"s_resolved_by_140\", \"action\": \"s_action_141\", \"resource_type\": \"s_resource_type_142\", \"ip\": \"s_ip_143\", \"event_at\": \"2026-11-05T10:00:00Z\", \"created_at\": \"2026-11-05T10:00:00Z\"}",
+            "{\"id\": \"s_id_133\", \"organization_id\": \"s_organization_id_134\", \"event_id\": \"s_event_id_135\", \"actor_user_id\": \"s_actor_user_id_136\", \"actor_email\": \"s_actor_email_137\", \"score\": 0.5, \"reasons\": [\"s_reasons_138\"], \"status\": \"s_status_139\", \"resolved_at\": \"2026-11-05T10:00:00Z\", \"resolved_by\": \"s_resolved_by_140\", \"action\": \"s_action_141\", \"resource_type\": \"s_resource_type_142\", \"ip\": \"s_ip_143\", \"event_at\": \"2026-11-05T10:00:00Z\", \"created_at\": \"2026-11-05T10:00:00Z\", \"details\": {\"grants\": 7}, \"resolution\": \"s_resolution_144\"}",
+            List.of()),
+        record(
+            AnomalySuspension.class,
+            "{\"user_id\": \"s_user_id_145\", \"suspended\": true, \"resolution\": \"s_resolution_146\"}",
+            List.of()),
+        record(
+            PrivilegeAlertSettings.class,
+            "{\"organization_id\": \"s_organization_id_147\", \"dormant_admins\": {\"enabled\": true, \"days\": 7}, \"grant_spikes\": {\"enabled\": true, \"min_grants\": 7}, \"recipients\": {\"owners\": true, \"user_ids\": [\"s_user_ids_148\"], \"emails\": [\"s_emails_149\"]}, \"updated_at\": \"2026-11-05T10:00:00Z\"}",
             List.of()),
         record(
             AuditAnomalySettings.class,
@@ -1443,6 +1454,16 @@ class ModelsTest {
                     .minBaselineEvents(7)
                     .build(),
             "{\"enabled\": true, \"score_threshold\": 0.5, \"min_baseline_events\": 7}",
+            List.of()),
+        params(
+            "PrivilegeAlertSettingsUpdateParams",
+            () ->
+                PrivilegeAlertSettingsUpdateParams.builder()
+                    .dormantAdmins(true, 7)
+                    .grantSpikes(true, 7)
+                    .recipients(true, List.of("s_user_ids_150"), List.of("s_emails_151"))
+                    .build(),
+            "{\"dormant_admins\": {\"enabled\": true, \"days\": 7}, \"grant_spikes\": {\"enabled\": true, \"min_grants\": 7}, \"recipients\": {\"owners\": true, \"user_ids\": [\"s_user_ids_150\"], \"emails\": [\"s_emails_151\"]}}",
             List.of()),
         params(
             "RiskSettingsUpdateParams",

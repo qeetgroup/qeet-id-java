@@ -6,6 +6,14 @@ All notable changes to the Qeet ID Java SDK are documented here. The format foll
 
 ## [Unreleased]
 
+### Added
+
+- Dormant-admin and grant-spike alerts: `AuditAnomalies.getPrivilegeAlertSettings` and
+  `updatePrivilegeAlertSettings` (`PrivilegeAlertSettings`, `PrivilegeAlertSettingsUpdateParams`), and
+  `AuditAnomalies.suspend`, which suspends the account an anomaly is about and resolves it (`AnomalySuspension`).
+  `AuditAnomaly` gains `details` and `resolution` (its record constructor takes two more components), and the
+  reasons `dormant_admin`, `admin_reactivated` and `grant_spike`.
+
 ## [0.2.0] — 2026-11-21
 
 Follows the API's rename of tenant to organization, and its single OAuth token endpoint. The API accepts no old names

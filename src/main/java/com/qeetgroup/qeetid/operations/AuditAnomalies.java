@@ -116,6 +116,101 @@ public final class AuditAnomalies {
   }
 
   /**
+   * Suspends the account an open anomaly is about, as updating the user would, and resolves it as
+   * suspended. The caller must outrank the account.
+   *
+   * @param organizationId the organization's id
+   * @param anomalyId the anomaly's id
+   * @return the suspension
+   */
+  public AnomalySuspension suspend(String organizationId, String anomalyId) {
+    return suspend(organizationId, anomalyId, RequestOptions.none());
+  }
+
+  /**
+   * Suspends the account an open anomaly is about. With per-call settings: see {@link
+   * #suspend(String, String)}.
+   *
+   * @param organizationId the organization's id
+   * @param anomalyId the anomaly's id
+   * @param options per-call settings
+   * @return the suspension
+   */
+  public AnomalySuspension suspend(
+      String organizationId, String anomalyId, RequestOptions options) {
+    return http.execute(
+        ApiRequest.post(
+            Paths.of(
+                "/v1/organizations/{organizationId}/audit/anomalies/{anomalyId}/suspend",
+                organizationId,
+                anomalyId)),
+        options,
+        AnomalySuspension.class);
+  }
+
+  /**
+   * The dormant-admin and grant-spike alert settings, or the defaults.
+   *
+   * @param organizationId the organization's id
+   * @return the settings
+   */
+  public PrivilegeAlertSettings getPrivilegeAlertSettings(String organizationId) {
+    return getPrivilegeAlertSettings(organizationId, RequestOptions.none());
+  }
+
+  /**
+   * The alert settings. With per-call settings: see {@link #getPrivilegeAlertSettings(String)}.
+   *
+   * @param organizationId the organization's id
+   * @param options per-call settings
+   * @return the settings
+   */
+  public PrivilegeAlertSettings getPrivilegeAlertSettings(
+      String organizationId, RequestOptions options) {
+    return http.execute(
+        ApiRequest.get(
+            Paths.of(
+                "/v1/organizations/{organizationId}/audit/privilege-alert-settings",
+                organizationId)),
+        options,
+        PrivilegeAlertSettings.class);
+  }
+
+  /**
+   * Replaces the dormant-admin and grant-spike alert settings.
+   *
+   * @param organizationId the organization's id
+   * @param settings the settings
+   * @return the saved settings
+   */
+  public PrivilegeAlertSettings updatePrivilegeAlertSettings(
+      String organizationId, PrivilegeAlertSettingsUpdateParams settings) {
+    return updatePrivilegeAlertSettings(organizationId, settings, RequestOptions.none());
+  }
+
+  /**
+   * Replaces the alert settings. With per-call settings: see {@link
+   * #updatePrivilegeAlertSettings(String, PrivilegeAlertSettingsUpdateParams)}.
+   *
+   * @param organizationId the organization's id
+   * @param settings the settings
+   * @param options per-call settings
+   * @return the saved settings
+   */
+  public PrivilegeAlertSettings updatePrivilegeAlertSettings(
+      String organizationId, PrivilegeAlertSettingsUpdateParams settings, RequestOptions options) {
+    return http.execute(
+        ApiRequest.of(
+                "PUT",
+                Paths.of(
+                    "/v1/organizations/{organizationId}/audit/privilege-alert-settings",
+                    organizationId))
+            .json(settings),
+        options,
+        PrivilegeAlertSettings.class);
+  }
+
+  /**
    * Get settings.
    *
    * @param organizationId the organization's id

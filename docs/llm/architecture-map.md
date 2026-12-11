@@ -32,7 +32,7 @@ unless they start with `src/`, `docs/` or `.github/`.
 | --- | --- |
 | **Webhook verification** | `webhook/WebhookVerifier.java` |
 | Webhook events and catalogue | `webhook/WebhookEvent.java`, `webhook/WebhookEventTypes.java` |
-| **Access-token verification (JWKS, ES256)** | `jwt/TokenVerifier.java`, `jwt/AccessTokenClaims.java` |
+| **Access-token verification (JWKS, ES256, ML-DSA)** | `jwt/TokenVerifier.java`, `jwt/AccessTokenClaims.java` |
 | Discovery | `jwt/Discovery.java` |
 | OAuth grants, introspection, `TokenGuard` | `federation/OAuth.java`, `federation/TokenGuard.java` |
 

@@ -391,4 +391,104 @@ class TokenVerifierTest {
     server.close();
     assertThrows(NetworkException.class, () -> Discovery.fetch(server.url()));
   }
+
+  // ML-DSA (FIPS 204, RFC 9964): the tokens of applications that chose ML-DSA-65 or ML-DSA-87.
+
+  private static void assumeMlDsa() {
+    org.junit.jupiter.api.Assumptions.assumeTrue(
+        Runtime.version().feature() >= 24, "ML-DSA needs JDK 24 or later");
+  }
+
+  private void serve(List<Map<String, Object>> jwks) {
+    server.enqueue(200, Jwts.jwks(jwks));
+  }
+
+  @Test
+  void verifiesMlDsaTokensBesideEs256Ones() {
+    assumeMlDsa();
+    Jwts.PqKey pq65 = Jwts.pqKey("pq65", "ML-DSA-65");
+    Jwts.PqKey pq87 = Jwts.pqKey("pq87", "ML-DSA-87");
+    serve(List.of(Jwts.jwk(key1), Jwts.jwk(pq65), Jwts.jwk(pq87)));
+    TokenVerifier verifier = verifier();
+    assertEquals(ISSUER, verifier.verify(Jwts.token(pq65, Map.of(), claims())).issuer());
+    assertEquals(ISSUER, verifier.verify(Jwts.token(pq87, Map.of(), claims())).issuer());
+    assertEquals(ISSUER, verifier.verify(Jwts.token(key1, Map.of(), claims())).issuer());
+  }
+
+  @Test
+  void holdsEachKeyToItsOwnAlgorithm() {
+    assumeMlDsa();
+    Jwts.PqKey pq65 = Jwts.pqKey("pq65", "ML-DSA-65");
+    Jwts.PqKey pq87 = Jwts.pqKey("pq87", "ML-DSA-87");
+    serve(List.of(Jwts.jwk(key1), Jwts.jwk(pq65), Jwts.jwk(pq87)));
+    TokenVerifier verifier = verifier();
+    assertEquals(
+        Reason.UNSUPPORTED_ALGORITHM,
+        refusal(verifier, Jwts.token(pq65, Map.of("kid", "pq87"), claims())));
+    assertEquals(
+        Reason.UNSUPPORTED_ALGORITHM,
+        refusal(verifier, Jwts.token(pq65, Map.of("kid", "k1"), claims())));
+    assertEquals(
+        Reason.UNSUPPORTED_ALGORITHM,
+        refusal(verifier, Jwts.token(key1, Map.of("kid", "pq65"), claims())));
+    assertEquals(
+        Reason.UNSUPPORTED_ALGORITHM,
+        refusal(verifier, Jwts.token(pq65, Map.of("alg", "ML-DSA-44"), claims())));
+  }
+
+  @Test
+  void refusesForgedMlDsaSignatures() {
+    assumeMlDsa();
+    Jwts.PqKey published = Jwts.pqKey("pq", "ML-DSA-65");
+    Jwts.PqKey forger = Jwts.pqKey("pq", "ML-DSA-65");
+    serve(List.of(Jwts.jwk(published)));
+    TokenVerifier verifier = verifier();
+    assertEquals(
+        Reason.INVALID_SIGNATURE, refusal(verifier, Jwts.token(forger, Map.of(), claims())));
+    String[] parts = Jwts.token(published, Map.of(), claims()).split("\\.", -1);
+    Map<String, Object> changed = claims();
+    changed.put("sub", "admin");
+    String payload =
+        Base64.getUrlEncoder()
+            .withoutPadding()
+            .encodeToString(Jwts.json(changed).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    assertEquals(
+        Reason.INVALID_SIGNATURE, refusal(verifier, parts[0] + "." + payload + "." + parts[2]));
+    assertEquals(
+        Reason.INVALID_SIGNATURE,
+        refusal(verifier, parts[0] + "." + parts[1] + "." + parts[2].substring(0, 100)));
+  }
+
+  @Test
+  void skipsAkpKeysThatDontNameTheirAlgorithm() {
+    assumeMlDsa();
+    Jwts.PqKey pq = Jwts.pqKey("pq", "ML-DSA-65");
+    Map<String, Object> noAlg = new LinkedHashMap<>(Jwts.jwk(pq));
+    noAlg.remove("alg");
+    Map<String, Object> wrongSize = new LinkedHashMap<>(Jwts.jwk(pq));
+    wrongSize.put("alg", "ML-DSA-87");
+    wrongSize.put("kid", "wrong");
+    serve(List.of(noAlg, wrongSize));
+    TokenVerifier verifier = verifier();
+    assertEquals(Reason.UNKNOWN_KEY, refusal(verifier, Jwts.token(pq, Map.of(), claims())));
+  }
+
+  @Test
+  void discoveryWithPostQuantumReadsPqJwksUri() {
+    server.enqueue(
+        200,
+        "{\"issuer\":\""
+            + ISSUER
+            + "\",\"jwks_uri\":\""
+            + server.url()
+            + "/.well-known/jwks.json\",\"pq_jwks_uri\":\""
+            + server.url()
+            + "/.well-known/jwks-pq.json\"}");
+    DiscoveryDocument document = Discovery.fetch(server.url() + "/");
+    TokenVerifier pq =
+        TokenVerifier.builder().postQuantum().discovery(document).audience(AUDIENCE).build();
+    TokenVerifier plain = TokenVerifier.builder().discovery(document).audience(AUDIENCE).build();
+    assertTrue(pq.jwksUri().toString().endsWith("/.well-known/jwks-pq.json"));
+    assertTrue(plain.jwksUri().toString().endsWith("/.well-known/jwks.json"));
+  }
 }

@@ -36,7 +36,7 @@ and method in them is a semver promise; `internal` is not exported and may chang
 | Boundary | Enforcement |
 | --- | --- |
 | Credential → wire | `internal/Transport.java`, `internal/Credential.java` — never logged, never in an exception or `toString`; https only |
-| Token → claims | `jwt/TokenVerifier.java` — ES256, known kid, issuer and audience required |
+| Token → claims | `jwt/TokenVerifier.java` — ES256 or ML-DSA-65/87 in its key's own algorithm, known kid, issuer and audience required |
 | Webhook body → event | `webhook/WebhookVerifier.java` — HMAC over timestamp and body, constant time, replay window |
 | Retry → side effects | `internal/RetryPolicy.java`, `internal/Transport.java` — writes retried only with an idempotency key |
 | Identifier → path | `internal/Paths.java` — percent-encoded as one segment; blank and dot segments refused |

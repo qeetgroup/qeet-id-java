@@ -23,6 +23,7 @@ import org.jspecify.annotations.Nullable;
  * @param codeChallengeMethodsSupported the PKCE methods accepted
  * @param idTokenSigningAlgValuesSupported the ID token algorithms
  * @param tokenEndpointAuthMethodsSupported how clients authenticate
+ * @param pqJwksUri where every signing key is published, the ML-DSA ones too
  */
 public record DiscoveryDocument(
     String issuer,
@@ -42,4 +43,5 @@ public record DiscoveryDocument(
     @JsonProperty("id_token_signing_alg_values_supported")
         List<String> idTokenSigningAlgValuesSupported,
     @JsonProperty("token_endpoint_auth_methods_supported")
-        List<String> tokenEndpointAuthMethodsSupported) {}
+        List<String> tokenEndpointAuthMethodsSupported,
+    @JsonProperty("pq_jwks_uri") @Nullable String pqJwksUri) {}

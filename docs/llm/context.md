@@ -49,7 +49,9 @@ Answers are records (`@JsonProperty` on multi-word fields, `Instant` times, non-
 ## Cryptography
 
 `webhook/WebhookVerifier` — HMAC-SHA256 over `timestamp + "." + body`, every signature value against every secret,
-`MessageDigest.isEqual`, 5-minute tolerance. `jwt/TokenVerifier` — ES256 via `SHA256withECDSAinP1363Format`; issuer and
+`MessageDigest.isEqual`, 5-minute tolerance. `jwt/TokenVerifier` — ES256 via `SHA256withECDSAinP1363Format`, and
+ML-DSA-65/87 (RFC 9964 AKP keys) through the JDK's `ML-DSA` provider when it has one (JDK 24+), each key held to its
+own `alg`; issuer and
 audience required; JWKS cached 5 minutes, unknown-kid refetch at most every 30 s, stale keys kept through an outage;
 30 s clock skew.
 

@@ -72,6 +72,49 @@ final class Jwts {
     }
   }
 
+  /** An ML-DSA key (JDK 24 or later), published as an AKP JWK (RFC 9964). */
+  record PqKey(String kid, String alg, KeyPair pair) {}
+
+  static PqKey pqKey(String kid, String alg) {
+    try {
+      return new PqKey(kid, alg, KeyPairGenerator.getInstance(alg).generateKeyPair());
+    } catch (GeneralSecurityException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  static Map<String, Object> jwk(PqKey key) {
+    byte[] spki = key.pair().getPublic().getEncoded();
+    int size = "ML-DSA-65".equals(key.alg()) ? 1952 : 2592;
+    Map<String, Object> jwk = new LinkedHashMap<>();
+    jwk.put("kty", "AKP");
+    jwk.put("alg", key.alg());
+    jwk.put("kid", key.kid());
+    jwk.put("use", "sig");
+    jwk.put("pub", B64.encodeToString(Arrays.copyOfRange(spki, spki.length - size, spki.length)));
+    return jwk;
+  }
+
+  static String token(PqKey key, Map<String, Object> header, Map<String, Object> claims) {
+    Map<String, Object> h = new LinkedHashMap<>();
+    h.put("alg", key.alg());
+    h.put("typ", "JWT");
+    h.put("kid", key.kid());
+    h.putAll(header);
+    String input =
+        B64.encodeToString(json(h).getBytes(StandardCharsets.UTF_8))
+            + "."
+            + B64.encodeToString(json(claims).getBytes(StandardCharsets.UTF_8));
+    try {
+      Signature signer = Signature.getInstance("ML-DSA");
+      signer.initSign(key.pair().getPrivate());
+      signer.update(input.getBytes(StandardCharsets.US_ASCII));
+      return input + "." + B64.encodeToString(signer.sign());
+    } catch (GeneralSecurityException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
   static String json(Object value) {
     try {
       return MAPPER.writeValueAsString(value);

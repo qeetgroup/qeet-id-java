@@ -6,6 +6,14 @@ All notable changes to the Qeet ID Java SDK are documented here. The format foll
 
 ## [Unreleased]
 
+### Added
+
+- **ML-DSA tokens (post-quantum).** `TokenVerifier.Builder.postQuantum()` makes `discovery(…)` read the key set that
+  also holds the ML-DSA keys (`pq_jwks_uri`, now `DiscoveryDocument.pqJwksUri()`), and the verifier accepts the tokens
+  of applications signed with ML-DSA-65 or ML-DSA-87 (FIPS 204, RFC 9964) through the JDK's own `ML-DSA` provider.
+  Each key verifies only its own algorithm. Needs JDK 24 or later at run time; elsewhere an ML-DSA token is refused
+  with `UNSUPPORTED_ALGORITHM`.
+
 ## [0.2.0] — 2026-11-21
 
 Follows the API's rename of tenant to organization, and its single OAuth token endpoint. The API accepts no old names

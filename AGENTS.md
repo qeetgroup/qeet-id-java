@@ -42,7 +42,7 @@ Decisions: `docs/design-decisions/` (ADR-0001 to ADR-0005), all binding.
 7. **Retries must never do anything twice** (ADR-0004). Only `GET`, `DELETE`, POSTs marked `retrySafe()` and requests
    with an `Idempotency-Key` are retried. Never `auth.session_revoked`, an OAuth grant or a directory sign-in.
 8. **Never weaken verification:** `webhook/WebhookVerifier.java` (HMAC, timestamp, constant-time compare),
-   `jwt/TokenVerifier.java` (ES256, kid, issuer, audience), `internal/Transport.java` (credentials, retries).
+   `jwt/TokenVerifier.java` (ES256 or ML-DSA in the key's own algorithm, kid, issuer, audience), `internal/Transport.java` (credentials, retries).
 9. **No secret where it could leak:** not in `toString`, logs, exception messages or test snapshots. A record holding
    a secret redacts it; a builder sets it with `setSecret`.
 10. **Tests:** a row in `ResourceRequestsTest` for every resource method, a row in `ModelsTest` for every record and

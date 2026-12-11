@@ -99,12 +99,16 @@ import com.qeetgroup.qeetid.federation.BackchannelAuthenticationParams;
 import com.qeetgroup.qeetid.federation.CibaGrantParams;
 import com.qeetgroup.qeetid.federation.ClientCredentialsToken;
 import com.qeetgroup.qeetid.federation.ConnectionTestResult;
+import com.qeetgroup.qeetid.federation.DelegationExplanation;
+import com.qeetgroup.qeetid.federation.DelegationPolicy;
+import com.qeetgroup.qeetid.federation.DelegationPolicyParams;
 import com.qeetgroup.qeetid.federation.DeviceAuthorization;
 import com.qeetgroup.qeetid.federation.DeviceAuthorizationParams;
 import com.qeetgroup.qeetid.federation.DeviceCodeGrantParams;
 import com.qeetgroup.qeetid.federation.LdapConnection;
 import com.qeetgroup.qeetid.federation.LdapConnectionCreateParams;
 import com.qeetgroup.qeetid.federation.LdapConnectionUpdateParams;
+import com.qeetgroup.qeetid.federation.MayAct;
 import com.qeetgroup.qeetid.federation.MfaChallenge;
 import com.qeetgroup.qeetid.federation.MfaFactor;
 import com.qeetgroup.qeetid.federation.OAuthDeviceAuthorization;
@@ -589,6 +593,14 @@ class ModelsTest {
         record(
             OAuthGrant.class,
             "{\"id\": \"s_id_565\", \"client_id\": \"s_client_id_566\", \"client_name\": \"s_client_name_567\", \"user_id\": \"s_user_id_568\", \"user_email\": \"s_user_email_569\", \"user_name\": \"s_user_name_570\", \"scopes\": [\"s_scopes_571\"], \"authorized_at\": \"2026-11-05T10:00:00Z\", \"consented_at\": \"2026-11-05T10:00:00Z\", \"last_used_at\": \"2026-11-05T10:00:00Z\", \"issued_at\": \"2026-11-05T10:00:00Z\", \"expires_at\": \"2026-11-05T10:00:00Z\"}",
+            List.of()),
+        record(
+            DelegationPolicy.class,
+            "{\"max_depth\": 2, \"scopes\": [\"files.read\"], \"may_act\": {\"actor_types\": [\"agent\"], \"actors\": [\"agent-1\"], \"agents_act_for\": \"sponsor\"}, \"updated_at\": \"2026-11-05T10:00:00Z\"}",
+            List.of()),
+        record(
+            DelegationExplanation.class,
+            "{\"token_id\": \"t2\", \"subject\": {\"sub\": \"u1\", \"actor_type\": \"user\"}, \"chain\": [{\"sub\": \"a1\", \"actor_type\": \"agent\", \"agent_id\": \"a1\"}], \"scope\": [\"files.read\"], \"depth\": 1, \"max_depth\": 2, \"complete\": true, \"hops\": [{\"depth\": 1, \"grant\": \"urn:ietf:params:oauth:grant-type:token-exchange\", \"token_id\": \"t2\", \"parent_token_id\": \"t1\", \"client_id\": \"planner\", \"actor\": {\"sub\": \"a1\", \"actor_type\": \"agent\", \"agent_id\": \"a1\"}, \"scopes_held\": [\"files.read\", \"files.write\"], \"scopes_granted\": [\"files.read\"], \"scopes_removed\": [{\"scope\": \"files.write\", \"reason\": \"actor_lacks\"}], \"resource\": \"https://files.example.com/mcp\", \"exchanged_at\": \"2026-11-05T10:00:00Z\", \"expires_at\": \"2026-11-05T10:10:00Z\"}], \"summary\": \"agent a1 acts for user u1 with files.read, 1 of at most 2 exchanges deep.\", \"trace\": [\"subject: user u1\", \"depth 1 of at most 2\"]}",
             List.of()),
         record(
             OAuthResource.class,
@@ -1342,6 +1354,16 @@ class ModelsTest {
                     .clientId("s_client_id_573")
                     .build(),
             "{\"limit\": 7, \"cursor\": \"s_cursor_572\", \"client_id\": \"s_client_id_573\"}",
+            List.of()),
+        params(
+            "DelegationPolicyParams",
+            () ->
+                DelegationPolicyParams.builder()
+                    .maxDepth(2)
+                    .scopes(null)
+                    .mayAct(new MayAct(List.of("agent"), null, "sponsor"))
+                    .build(),
+            "{\"max_depth\": 2, \"scopes\": null, \"may_act\": {\"actor_types\": [\"agent\"], \"actors\": null, \"agents_act_for\": \"sponsor\"}}",
             List.of()),
         params(
             "OAuthResourceCreateParams",

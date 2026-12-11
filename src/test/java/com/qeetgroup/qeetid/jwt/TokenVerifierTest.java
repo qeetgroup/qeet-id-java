@@ -97,6 +97,36 @@ class TokenVerifierTest {
   }
 
   @Test
+  void readsADelegationChainFirstActorFirst() {
+    serveKeys(key1);
+    Map<String, Object> claims = claims();
+    claims.put("exchange_depth", 2);
+    claims.put(
+        "act",
+        Map.of(
+            "sub", "agent-b",
+            "actor_type", "agent",
+            "agent_id", "agent-b",
+            "act", Map.of("sub", "agent-a", "actor_type", "agent", "agent_id", "agent-a")));
+    AccessTokenClaims verified = verifier().verify(Jwts.token(key1, Map.of(), claims));
+    assertTrue(verified.delegated());
+    assertEquals(
+        List.of(
+            new DelegationActor("agent-a", "agent", "agent-a"),
+            new DelegationActor("agent-b", "agent", "agent-b")),
+        verified.delegationChain());
+    assertEquals("agent-b", verified.actor());
+  }
+
+  @Test
+  void aPersonsOwnTokenHasNoChain() {
+    serveKeys(key1);
+    AccessTokenClaims verified = verifier().verify(Jwts.token(key1, Map.of(), claims()));
+    assertFalse(verified.delegated());
+    assertTrue(verified.delegationChain().isEmpty());
+  }
+
+  @Test
   void verifiesATokenAndReadsItsClaims() {
     serveKeys(key1);
     Map<String, Object> claims = claims();

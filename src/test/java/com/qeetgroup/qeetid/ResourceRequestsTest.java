@@ -79,6 +79,7 @@ import com.qeetgroup.qeetid.operations.ErasureCreateParams;
 import com.qeetgroup.qeetid.operations.ExportCreateParams;
 import com.qeetgroup.qeetid.operations.InvoicePayParams;
 import com.qeetgroup.qeetid.operations.LogSinkCreateParams;
+import com.qeetgroup.qeetid.operations.PrivilegeAlertSettingsUpdateParams;
 import com.qeetgroup.qeetid.operations.RateLimitsUpdateParams;
 import com.qeetgroup.qeetid.operations.RetentionPolicyUpdateParams;
 import com.qeetgroup.qeetid.operations.SubscriptionUpdateParams;
@@ -2309,6 +2310,43 @@ class ResourceRequestsTest {
             "/v1/organizations/p1/audit/anomalies/p2/resolve",
             null,
             null,
+            false,
+            true),
+        row(
+            "AuditAnomalies.suspend",
+            qeetId -> qeetId.auditLogs().anomalies().suspend("p1", "p2"),
+            "POST",
+            "/v1/organizations/p1/audit/anomalies/p2/suspend",
+            null,
+            null,
+            false,
+            true),
+        row(
+            "AuditAnomalies.getPrivilegeAlertSettings",
+            qeetId -> qeetId.auditLogs().anomalies().getPrivilegeAlertSettings("p1"),
+            "GET",
+            "/v1/organizations/p1/audit/privilege-alert-settings",
+            null,
+            null,
+            false,
+            true),
+        row(
+            "AuditAnomalies.updatePrivilegeAlertSettings",
+            qeetId ->
+                qeetId
+                    .auditLogs()
+                    .anomalies()
+                    .updatePrivilegeAlertSettings(
+                        "p1",
+                        PrivilegeAlertSettingsUpdateParams.builder()
+                            .dormantAdmins(true, 45)
+                            .grantSpikes(true, 25)
+                            .recipients(true, List.of(), List.of("security@example.com"))
+                            .build()),
+            "PUT",
+            "/v1/organizations/p1/audit/privilege-alert-settings",
+            null,
+            "{\"dormant_admins\":{\"enabled\":true,\"days\":45},\"grant_spikes\":{\"enabled\":true,\"min_grants\":25},\"recipients\":{\"owners\":true,\"user_ids\":[],\"emails\":[\"security@example.com\"]}}",
             false,
             true),
         row(

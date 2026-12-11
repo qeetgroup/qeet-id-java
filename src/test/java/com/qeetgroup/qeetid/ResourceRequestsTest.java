@@ -13,6 +13,7 @@ import com.qeetgroup.qeetid.access.DecisionListParams;
 import com.qeetgroup.qeetid.access.EvaluationParams;
 import com.qeetgroup.qeetid.access.EvaluationsParams;
 import com.qeetgroup.qeetid.access.IpRuleCreateParams;
+import com.qeetgroup.qeetid.access.PhoneSignInSettings;
 import com.qeetgroup.qeetid.access.RelationGraphParams;
 import com.qeetgroup.qeetid.access.RelationObjectListParams;
 import com.qeetgroup.qeetid.access.RelationTupleCreateParams;
@@ -177,6 +178,28 @@ class ResourceRequestsTest {
             "/v1/organizations/p1/auth-policy",
             null,
             "{}",
+            false,
+            true),
+        row(
+            "AuthPolicies.getPhoneSignIn",
+            qeetId -> qeetId.authPolicies().getPhoneSignIn("p1"),
+            "GET",
+            "/v1/organizations/p1/phone-sign-in",
+            null,
+            null,
+            false,
+            true),
+        row(
+            "AuthPolicies.updatePhoneSignIn",
+            qeetId ->
+                qeetId
+                    .authPolicies()
+                    .updatePhoneSignIn(
+                        "p1", new PhoneSignInSettings(true, true, false, List.of("IN"))),
+            "PUT",
+            "/v1/organizations/p1/phone-sign-in",
+            null,
+            "{\"enabled\":true,\"sms\":true,\"whatsapp\":false,\"countries\":[\"IN\"]}",
             false,
             true),
         row(

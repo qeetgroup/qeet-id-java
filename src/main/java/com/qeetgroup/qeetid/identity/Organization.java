@@ -21,6 +21,8 @@ import org.jspecify.annotations.Nullable;
  * @param createdAt when it was created
  * @param updatedAt when it last changed
  * @param deletionDueAt When a scheduled deletion takes effect; null when none is scheduled.
+ * @param parentOrganizationId For a test organization, the organization it belongs to, whose plan
+ *     it has; null for any other. A test organization's own {@code plan} stays {@code "free"}.
  * @param memberCount the member count
  * @param mfaEnabledCount the MFA enabled count
  */
@@ -36,5 +38,6 @@ public record Organization(
     @JsonProperty("created_at") Instant createdAt,
     @JsonProperty("updated_at") Instant updatedAt,
     @JsonProperty("deletion_due_at") @Nullable Instant deletionDueAt,
+    @JsonProperty("parent_organization_id") @Nullable String parentOrganizationId,
     @JsonProperty("member_count") @Nullable Integer memberCount,
     @JsonProperty("mfa_enabled_count") @Nullable Integer mfaEnabledCount) {}

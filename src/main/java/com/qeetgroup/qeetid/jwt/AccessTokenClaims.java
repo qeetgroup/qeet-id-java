@@ -218,6 +218,16 @@ public final class AccessTokenClaims {
   }
 
   /**
+   * Whether the token was issued in a test organization ({@code test_organization}); false for any
+   * other organization, whose tokens don't carry the claim.
+   *
+   * @return whether it is a test organization's token
+   */
+  public boolean testOrganization() {
+    return Boolean.TRUE.equals(claims.get("test_organization"));
+  }
+
+  /**
    * Claims an authentication hook added ({@code claims}).
    *
    * @return the claims, empty when there are none

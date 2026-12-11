@@ -737,7 +737,7 @@ class ModelsTest {
             List.of()),
         record(
             Organization.class,
-            "{\"id\": \"s_id_885\", \"slug\": \"s_slug_886\", \"name\": \"s_name_887\", \"status\": \"s_status_888\", \"plan\": \"s_plan_889\", \"region\": \"s_region_890\", \"logo_url\": \"s_logo_url_890\", \"metadata\": {\"k\": \"v\"}, \"created_at\": \"2026-11-05T10:00:00Z\", \"updated_at\": \"2026-11-05T10:00:00Z\", \"deletion_due_at\": \"2026-11-05T10:00:00Z\", \"member_count\": 7, \"mfa_enabled_count\": 7}",
+            "{\"id\": \"s_id_885\", \"slug\": \"s_slug_886\", \"name\": \"s_name_887\", \"status\": \"s_status_888\", \"plan\": \"s_plan_889\", \"region\": \"s_region_890\", \"logo_url\": \"s_logo_url_890\", \"metadata\": {\"k\": \"v\"}, \"created_at\": \"2026-11-05T10:00:00Z\", \"updated_at\": \"2026-11-05T10:00:00Z\", \"deletion_due_at\": \"2026-11-05T10:00:00Z\", \"parent_organization_id\": \"s_parent_organization_id_890\", \"member_count\": 7, \"mfa_enabled_count\": 7}",
             List.of()),
         record(
             OrganizationBranding.class,

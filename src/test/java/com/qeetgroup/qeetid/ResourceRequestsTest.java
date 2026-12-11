@@ -36,6 +36,7 @@ import com.qeetgroup.qeetid.developer.WebhookDeliveryListParams;
 import com.qeetgroup.qeetid.developer.WebhookUpdateParams;
 import com.qeetgroup.qeetid.federation.AdminPortalLinkCreateParams;
 import com.qeetgroup.qeetid.federation.ApplicationUpdateParams;
+import com.qeetgroup.qeetid.federation.ClientRegistrationParams;
 import com.qeetgroup.qeetid.federation.LdapConnectionCreateParams;
 import com.qeetgroup.qeetid.federation.LdapConnectionUpdateParams;
 import com.qeetgroup.qeetid.federation.OAuthGrantListParams;
@@ -48,6 +49,7 @@ import com.qeetgroup.qeetid.federation.SamlServiceProviderCreateParams;
 import com.qeetgroup.qeetid.federation.SamlServiceProviderUpdateParams;
 import com.qeetgroup.qeetid.federation.ScimTokenCreateParams;
 import com.qeetgroup.qeetid.federation.ScimTokenRotateParams;
+import com.qeetgroup.qeetid.federation.SelfRegistrationPolicyParams;
 import com.qeetgroup.qeetid.federation.ServicePrincipalCreateParams;
 import com.qeetgroup.qeetid.federation.ServicePrincipalRotateSecretParams;
 import com.qeetgroup.qeetid.federation.SocialProviderUpdateParams;
@@ -1210,6 +1212,52 @@ class ResourceRequestsTest {
             null,
             false,
             true),
+        row(
+            "Applications.approve",
+            qeetId -> qeetId.applications().approve("p1", "p2"),
+            "POST",
+            "/v1/organizations/p1/oidc/clients/p2/approve",
+            null,
+            null,
+            false,
+            true),
+        row(
+            "Applications.getSelfRegistrationPolicy",
+            qeetId -> qeetId.applications().getSelfRegistrationPolicy("p1"),
+            "GET",
+            "/v1/organizations/p1/oidc/dynamic-registration",
+            null,
+            null,
+            false,
+            true),
+        row(
+            "Applications.setSelfRegistrationPolicy",
+            qeetId ->
+                qeetId
+                    .applications()
+                    .setSelfRegistrationPolicy(
+                        "p1", SelfRegistrationPolicyParams.builder().enabled(false).build()),
+            "PUT",
+            "/v1/organizations/p1/oidc/dynamic-registration",
+            null,
+            "{\"enabled\":false}",
+            false,
+            true),
+        row(
+            "OAuth.registerClient",
+            qeetId ->
+                qeetId
+                    .oauth()
+                    .registerClient(
+                        ClientRegistrationParams.builder()
+                            .redirectUris(List.of("http://127.0.0.1/callback"))
+                            .build()),
+            "POST",
+            "/v1/oauth/register",
+            null,
+            "{\"redirect_uris\":[\"http://127.0.0.1/callback\"],\"token_endpoint_auth_method\":\"none\"}",
+            false,
+            false),
         row(
             "LdapConnections.create",
             qeetId ->

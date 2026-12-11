@@ -98,6 +98,8 @@ import com.qeetgroup.qeetid.federation.BackchannelAuthentication;
 import com.qeetgroup.qeetid.federation.BackchannelAuthenticationParams;
 import com.qeetgroup.qeetid.federation.CibaGrantParams;
 import com.qeetgroup.qeetid.federation.ClientCredentialsToken;
+import com.qeetgroup.qeetid.federation.ClientRegistration;
+import com.qeetgroup.qeetid.federation.ClientRegistrationParams;
 import com.qeetgroup.qeetid.federation.ConnectionTestResult;
 import com.qeetgroup.qeetid.federation.DeviceAuthorization;
 import com.qeetgroup.qeetid.federation.DeviceAuthorizationParams;
@@ -132,6 +134,8 @@ import com.qeetgroup.qeetid.federation.ScimTokenCreated;
 import com.qeetgroup.qeetid.federation.ScimTokenRotateParams;
 import com.qeetgroup.qeetid.federation.ScimTokenRotated;
 import com.qeetgroup.qeetid.federation.ScimUser;
+import com.qeetgroup.qeetid.federation.SelfRegistrationPolicy;
+import com.qeetgroup.qeetid.federation.SelfRegistrationPolicyParams;
 import com.qeetgroup.qeetid.federation.ServicePrincipal;
 import com.qeetgroup.qeetid.federation.ServicePrincipalCreateParams;
 import com.qeetgroup.qeetid.federation.ServicePrincipalCreated;
@@ -338,7 +342,7 @@ class ModelsTest {
             List.of("s_secret_76")),
         record(
             Application.class,
-            "{\"id\": \"s_id_78\", \"organization_id\": \"s_organization_id_79\", \"client_id\": \"s_client_id_80\", \"type\": \"s_type_81\", \"name\": \"s_name_82\", \"redirect_uris\": [\"s_redirect_uris_83\"], \"post_logout_uris\": [\"s_post_logout_uris_84\"], \"grant_types\": [\"s_grant_types_85\"], \"scopes\": [\"s_scopes_86\"], \"created_at\": \"2026-11-05T10:00:00Z\", \"pkce_exempt_until\": \"2026-11-05T10:00:00Z\", \"backchannel_logout_uri\": \"s_backchannel_logout_uri_87\", \"frontchannel_logout_uri\": \"s_frontchannel_logout_uri_88\", \"logo_uri\": \"s_logo_uri_89\", \"client_uri\": \"s_client_uri_90\", \"web_origins\": [\"s_web_origins_91\"]}",
+            "{\"id\": \"s_id_78\", \"organization_id\": \"s_organization_id_79\", \"client_id\": \"s_client_id_80\", \"type\": \"s_type_81\", \"name\": \"s_name_82\", \"redirect_uris\": [\"s_redirect_uris_83\"], \"post_logout_uris\": [\"s_post_logout_uris_84\"], \"grant_types\": [\"s_grant_types_85\"], \"scopes\": [\"s_scopes_86\"], \"created_at\": \"2026-11-05T10:00:00Z\", \"pkce_exempt_until\": \"2026-11-05T10:00:00Z\", \"backchannel_logout_uri\": \"s_backchannel_logout_uri_87\", \"frontchannel_logout_uri\": \"s_frontchannel_logout_uri_88\", \"logo_uri\": \"s_logo_uri_89\", \"client_uri\": \"s_client_uri_90\", \"web_origins\": [\"s_web_origins_91\"], \"registration\": \"dynamic\", \"external_client_id\": \"qdc_s_91a\", \"verified\": false, \"pending_approval\": true, \"approved_at\": \"2026-11-05T10:00:00Z\", \"approved_by\": \"s_approved_by_91b\", \"last_used_at\": \"2026-11-05T10:00:00Z\"}",
             List.of()),
         record(
             ApplicationAuthFailures.class,
@@ -346,12 +350,20 @@ class ModelsTest {
             List.of()),
         record(
             ApplicationCreated.class,
-            "{\"client\": {\"id\": \"s_id_105\", \"organization_id\": \"s_organization_id_106\", \"client_id\": \"s_client_id_107\", \"type\": \"s_type_108\", \"name\": \"s_name_109\", \"redirect_uris\": [\"s_redirect_uris_110\"], \"post_logout_uris\": [\"s_post_logout_uris_111\"], \"grant_types\": [\"s_grant_types_112\"], \"scopes\": [\"s_scopes_113\"], \"created_at\": \"2026-11-05T10:00:00Z\", \"pkce_exempt_until\": \"2026-11-05T10:00:00Z\", \"backchannel_logout_uri\": \"s_backchannel_logout_uri_114\", \"frontchannel_logout_uri\": \"s_frontchannel_logout_uri_115\", \"logo_uri\": \"s_logo_uri_116\", \"client_uri\": \"s_client_uri_117\", \"web_origins\": [\"s_web_origins_118\"]}, \"client_secret\": \"s_client_secret_119\", \"warning\": \"s_warning_120\"}",
+            "{\"client\": {\"id\": \"s_id_105\", \"organization_id\": \"s_organization_id_106\", \"client_id\": \"s_client_id_107\", \"type\": \"s_type_108\", \"name\": \"s_name_109\", \"redirect_uris\": [\"s_redirect_uris_110\"], \"post_logout_uris\": [\"s_post_logout_uris_111\"], \"grant_types\": [\"s_grant_types_112\"], \"scopes\": [\"s_scopes_113\"], \"created_at\": \"2026-11-05T10:00:00Z\", \"pkce_exempt_until\": \"2026-11-05T10:00:00Z\", \"backchannel_logout_uri\": \"s_backchannel_logout_uri_114\", \"frontchannel_logout_uri\": \"s_frontchannel_logout_uri_115\", \"logo_uri\": \"s_logo_uri_116\", \"client_uri\": \"s_client_uri_117\", \"web_origins\": [\"s_web_origins_118\"], \"registration\": \"administrator\", \"external_client_id\": \"\", \"verified\": true, \"pending_approval\": false}, \"client_secret\": \"s_client_secret_119\", \"warning\": \"s_warning_120\"}",
             List.of("s_client_secret_119")),
         record(
             ApplicationSecret.class,
             "{\"client_secret\": \"s_client_secret_121\", \"warning\": \"s_warning_122\"}",
             List.of("s_client_secret_121")),
+        record(
+            ClientRegistration.class,
+            "{\"client_id\": \"qdc_s_client_id_122a\", \"client_id_issued_at\": 1796515200, \"client_name\": \"s_client_name_122b\", \"redirect_uris\": [\"s_redirect_uris_122c\"], \"grant_types\": [\"authorization_code\"], \"response_types\": [\"code\"], \"token_endpoint_auth_method\": \"none\", \"scope\": \"s_scope_122d\", \"software_id\": \"s_software_id_122e\", \"software_version\": \"s_software_version_122f\"}",
+            List.of()),
+        record(
+            SelfRegistrationPolicy.class,
+            "{\"enabled\": true, \"scopes\": [\"s_scopes_122g\"], \"approval_mode\": \"s_approval_mode_122h\", \"trusted_domains\": [\"s_trusted_domains_122i\"], \"updated_at\": \"2026-11-05T10:00:00Z\"}",
+            List.of()),
         record(
             AuditAnomaly.class,
             "{\"id\": \"s_id_133\", \"organization_id\": \"s_organization_id_134\", \"event_id\": \"s_event_id_135\", \"actor_user_id\": \"s_actor_user_id_136\", \"actor_email\": \"s_actor_email_137\", \"score\": 0.5, \"reasons\": [\"s_reasons_138\"], \"status\": \"s_status_139\", \"resolved_at\": \"2026-11-05T10:00:00Z\", \"resolved_by\": \"s_resolved_by_140\", \"action\": \"s_action_141\", \"resource_type\": \"s_resource_type_142\", \"ip\": \"s_ip_143\", \"event_at\": \"2026-11-05T10:00:00Z\", \"created_at\": \"2026-11-05T10:00:00Z\"}",
@@ -903,6 +915,30 @@ class ModelsTest {
                     .webOrigins(List.of("s_web_origins_104"))
                     .build(),
             "{\"name\": \"s_name_94\", \"type\": \"s_type_95\", \"redirect_uris\": [\"s_redirect_uris_96\"], \"post_logout_uris\": [\"s_post_logout_uris_97\"], \"grant_types\": [\"s_grant_types_98\"], \"scopes\": [\"s_scopes_99\"], \"backchannel_logout_uri\": \"s_backchannel_logout_uri_100\", \"frontchannel_logout_uri\": \"s_frontchannel_logout_uri_101\", \"logo_uri\": \"s_logo_uri_102\", \"client_uri\": \"s_client_uri_103\", \"web_origins\": [\"s_web_origins_104\"]}",
+            List.of()),
+        params(
+            "ClientRegistrationParams",
+            () ->
+                ClientRegistrationParams.builder()
+                    .redirectUris(List.of("http://127.0.0.1/callback"))
+                    .clientName("s_client_name_132a")
+                    .grantTypes(List.of("authorization_code", "refresh_token"))
+                    .scope("openid")
+                    .softwareId("s_software_id_132b")
+                    .softwareVersion("s_software_version_132c")
+                    .build(),
+            "{\"redirect_uris\": [\"http://127.0.0.1/callback\"], \"client_name\": \"s_client_name_132a\", \"grant_types\": [\"authorization_code\", \"refresh_token\"], \"scope\": \"openid\", \"software_id\": \"s_software_id_132b\", \"software_version\": \"s_software_version_132c\", \"token_endpoint_auth_method\": \"none\"}",
+            List.of()),
+        params(
+            "SelfRegistrationPolicyParams",
+            () ->
+                SelfRegistrationPolicyParams.builder()
+                    .enabled(true)
+                    .scopes(List.of("openid"))
+                    .approvalMode("approval")
+                    .trustedDomains(List.of("claude.ai"))
+                    .build(),
+            "{\"enabled\": true, \"scopes\": [\"openid\"], \"approval_mode\": \"approval\", \"trusted_domains\": [\"claude.ai\"]}",
             List.of()),
         params(
             "ApplicationUpdateParams",

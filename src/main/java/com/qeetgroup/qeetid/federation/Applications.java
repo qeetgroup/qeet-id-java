@@ -311,4 +311,97 @@ public final class Applications {
                 applicationId)),
         options);
   }
+
+  /**
+   * Lets a self-registered application waiting for approval sign people in. A {@code 409
+   * oidc.client_not_pending} answers one that isn't waiting.
+   *
+   * @param organizationId the organization's id
+   * @param applicationId the application's id
+   * @return the approved application
+   */
+  public Application approve(String organizationId, String applicationId) {
+    return approve(organizationId, applicationId, RequestOptions.none());
+  }
+
+  /**
+   * Approves a self-registered application, with per-call settings. See {@link #approve(String,
+   * String)}.
+   *
+   * @param organizationId the organization's id
+   * @param applicationId the application's id
+   * @param options per-call settings
+   * @return the approved application
+   */
+  public Application approve(String organizationId, String applicationId, RequestOptions options) {
+    return http.execute(
+        ApiRequest.post(
+            Paths.of(
+                "/v1/organizations/{organizationId}/oidc/clients/{applicationId}/approve",
+                organizationId,
+                applicationId)),
+        options,
+        Application.class);
+  }
+
+  /**
+   * How the organization takes MCP clients that register themselves.
+   *
+   * @param organizationId the organization's id
+   * @return the policy
+   */
+  public SelfRegistrationPolicy getSelfRegistrationPolicy(String organizationId) {
+    return getSelfRegistrationPolicy(organizationId, RequestOptions.none());
+  }
+
+  /**
+   * The self-registration policy, with per-call settings. See {@link
+   * #getSelfRegistrationPolicy(String)}.
+   *
+   * @param organizationId the organization's id
+   * @param options per-call settings
+   * @return the policy
+   */
+  public SelfRegistrationPolicy getSelfRegistrationPolicy(
+      String organizationId, RequestOptions options) {
+    return http.execute(
+        ApiRequest.get(
+            Paths.of(
+                "/v1/organizations/{organizationId}/oidc/dynamic-registration", organizationId)),
+        options,
+        SelfRegistrationPolicy.class);
+  }
+
+  /**
+   * Replaces the self-registration policy. A person's token needs a recent step-up.
+   *
+   * @param organizationId the organization's id
+   * @param params the policy
+   * @return the policy as set
+   */
+  public SelfRegistrationPolicy setSelfRegistrationPolicy(
+      String organizationId, SelfRegistrationPolicyParams params) {
+    return setSelfRegistrationPolicy(organizationId, params, RequestOptions.none());
+  }
+
+  /**
+   * Replaces the self-registration policy, with per-call settings. See {@link
+   * #setSelfRegistrationPolicy(String, SelfRegistrationPolicyParams)}.
+   *
+   * @param organizationId the organization's id
+   * @param params the policy
+   * @param options per-call settings
+   * @return the policy as set
+   */
+  public SelfRegistrationPolicy setSelfRegistrationPolicy(
+      String organizationId, SelfRegistrationPolicyParams params, RequestOptions options) {
+    return http.execute(
+        ApiRequest.of(
+                "PUT",
+                Paths.of(
+                    "/v1/organizations/{organizationId}/oidc/dynamic-registration", organizationId))
+            .json(params),
+        options,
+        SelfRegistrationPolicy.class);
+  }
 }

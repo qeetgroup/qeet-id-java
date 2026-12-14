@@ -23,7 +23,8 @@ import org.jspecify.annotations.Nullable;
  * @param codeChallengeMethodsSupported the PKCE methods accepted
  * @param idTokenSigningAlgValuesSupported the ID token algorithms
  * @param tokenEndpointAuthMethodsSupported how clients authenticate
- * @param pqJwksUri where every signing key is published, the ML-DSA ones too
+ * @param pqJwksUri where every signing key is published, the ML-DSA ones too: a Qeet ID extension,
+ *     absent where the server has post-quantum tokens off
  */
 public record DiscoveryDocument(
     String issuer,

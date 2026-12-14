@@ -26,7 +26,7 @@
 | 🔁 **Safe retries** | Exponential backoff with jitter and `Retry-After`, only for requests that can't act twice. Idempotency keys sent automatically on the nine creates the API makes idempotent |
 | 📄 **Pagination** | Iterate or stream a paged list and every item arrives, page by page; whole lists say when they were `truncated` |
 | 🪝 **Webhooks** | Timestamped HMAC-SHA256 verification in constant time, two secrets during a rotation, a five-minute replay window, typed events |
-| 🔑 **Access tokens** | Local ES256 verification against the issuer's signing keys with the JDK's own cryptography, a required issuer and audience, and a cached, rate-limited key set; ML-DSA-65/87 (post-quantum) with `postQuantum()` on JDK 24+ |
+| 🔑 **Access tokens** | Local ES256 verification against the issuer's signing keys with the JDK's own cryptography, a required issuer and audience, and a cached, rate-limited key set; ML-DSA-65/87 (post-quantum) with `postQuantum()` |
 | 🤝 **OAuth** | Client credentials (cached by the client for you), authorization code, refresh, token exchange, device and CIBA grants, introspection, revocation, a token guard |
 | 🪶 **Lean** | `java.net.http` for HTTP, `System.Logger` for logs, the JDK for crypto: Jackson is the one runtime dependency, and stays out of the API |
 
@@ -357,13 +357,17 @@ claims.subject(); claims.organizationId(); claims.hasScope("invoices:read");
 
 Or configure it directly with `.issuer(…)` and `.jwksUri(…)`. Both the issuer and an audience are required. The verifier
 accepts ES256 only, needs a known `kid`, checks `iss`, `aud`, `exp`, `nbf` and `iat` with 30 seconds of clock skew
-(`clockSkew`), caches the keys for five minutes, refetches them for an unknown `kid` at most every 30 seconds, and keeps
-using the keys it has if the issuer is briefly unreachable.
+(`clockSkew`), caches the keys for the key set's `Cache-Control: max-age` but never more than an hour (five minutes
+without one), refetches them for an unknown `kid` at most every 30 seconds, and keeps using the keys it has if the issuer
+is briefly unreachable, until they are an hour old.
 
 An application can have its tokens signed with ML-DSA-65 or ML-DSA-87 (FIPS 204, RFC 9964) instead of ES256. Their
-keys are published apart, at the discovery document's `pq_jwks_uri`. Call `.postQuantum()` before `.discovery(…)` to
-read that key set; the verifier then accepts ES256 and ML-DSA tokens alike, each key only in its own algorithm. ML-DSA
-needs JDK 24 or later at run time (the library still targets Java 17); on an older JDK an ML-DSA token is refused with
+keys are published apart, at the discovery document's `pq_jwks_uri`. Add `.postQuantum()` to read that key set; the
+verifier then accepts ES256 and ML-DSA tokens alike, each key only in its own algorithm. Where the server has
+post-quantum tokens off, its discovery document has no `pq_jwks_uri`, and the verifier reads `jwks_uri` and verifies
+ES256 as before. A `pq_jwks_uri` on another origin than `jwks_uri` is refused. ML-DSA needs JDK 24 or later at run time
+(the library still targets Java 17); on Java 17 to 23, register a provider that has it, such as Bouncy Castle
+(`Security.addProvider(new BouncyCastleProvider())`). Without one, an ML-DSA token is refused with
 `UNSUPPORTED_ALGORITHM`. ML-DSA tokens are about 4.4 KB (ML-DSA-65) or 6.2 KB (ML-DSA-87).
 
 **Spring Security**, as the resource server's `JwtDecoder`:

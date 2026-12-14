@@ -33,6 +33,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
@@ -49,14 +50,15 @@ import org.jspecify.annotations.Nullable;
  * AccessTokenClaims claims = verifier.verify(bearerToken);    // throws TokenVerificationException
  * }</pre>
  *
- * <p>It accepts ES256, and ML-DSA-65 or ML-DSA-87 (FIPS 204, RFC 9964) for an application that
- * chose it ({@link Builder#postQuantum()}), each key only in its own algorithm, so {@code none},
- * HMAC and algorithm confusion are refused. ML-DSA needs a Java runtime with ML-DSA (JDK 24 or
- * later). It needs a known {@code kid}; it checks the signature, {@code iss}, {@code aud}, {@code
- * exp}, {@code nbf} and {@code iat}, with a clock leeway (30 seconds by default). Keys are cached
- * for five minutes; a token naming an unknown {@code kid} refetches them at most every 30 seconds,
- * so made-up kids can't flood the issuer. If a refresh fails, the keys already held keep verifying
- * until the issuer answers again.
+ * <p>It accepts ES256, and with {@link Builder#postQuantum()} ML-DSA-65 and ML-DSA-87 (FIPS 204,
+ * RFC 9964) too, each key only in its own algorithm, so {@code none}, HMAC and algorithm confusion
+ * are refused. ML-DSA needs a Java runtime that has it: JDK 24 or later, or a registered provider
+ * such as Bouncy Castle. It needs a known {@code kid}; it checks the signature, {@code iss}, {@code
+ * aud}, {@code exp}, {@code nbf} and {@code iat}, with a clock leeway (30 seconds by default). Keys
+ * are cached for the key set's {@code Cache-Control: max-age}, at most an hour (five minutes when
+ * it has none); a token naming an unknown {@code kid} refetches them at most every 30 seconds, so
+ * made-up kids can't flood the issuer. If a refresh fails, the keys already held keep verifying
+ * until they are an hour old.
  *
  * <p>A token verified offline stays valid until it expires (minutes), even if its session was
  * revoked meanwhile. Where revocation must take effect at once, introspect instead ({@code
@@ -67,14 +69,21 @@ public final class TokenVerifier {
   public static final Duration DEFAULT_CLOCK_SKEW = Duration.ofSeconds(30);
 
   static final Duration CACHE_TTL = Duration.ofMinutes(5);
+  static final Duration MAX_CACHE_TTL = Duration.ofHours(1);
   static final Duration REFRESH_COOLDOWN = Duration.ofSeconds(30);
   private static final Duration JWKS_TIMEOUT = Duration.ofSeconds(10);
   private static final int MAX_TOKEN_LENGTH = 16 * 1024;
   private static final Pattern BASE64URL = Pattern.compile("[A-Za-z0-9_-]*");
+  private static final Pattern MAX_AGE =
+      Pattern.compile("(?:^|[,\\s])max-age\\s*=\\s*\"?(\\d+)", Pattern.CASE_INSENSITIVE);
 
   /** Each accepted algorithm, and the length of its signature in bytes. */
   private static final Map<String, Integer> SIGNATURE_BYTES =
       Map.of("ES256", 64, "ML-DSA-65", 3309, "ML-DSA-87", 4627);
+
+  /** The length of each ML-DSA public key in bytes (FIPS 204). */
+  private static final Map<String, Integer> MLDSA_KEY_BYTES =
+      Map.of("ML-DSA-65", 1952, "ML-DSA-87", 2592);
 
   /**
    * The DER that comes before an ML-DSA public key in its SubjectPublicKeyInfo (RFC 9881): the
@@ -91,6 +100,7 @@ public final class TokenVerifier {
   private final String issuer;
   private final List<String> audiences;
   private final URI jwksUri;
+  private final boolean postQuantum;
   private final Duration clockSkew;
   private final HttpClient httpClient;
   private final Clock clock;
@@ -102,12 +112,14 @@ public final class TokenVerifier {
   private volatile Map<String, String> unsupported = Map.of();
 
   private volatile @Nullable Instant fetchedAt;
+  private volatile Duration ttl = CACHE_TTL;
   private volatile @Nullable Instant lastAttempt;
 
   private TokenVerifier(Builder builder, String issuer, URI jwksUri) {
     this.issuer = issuer;
     this.audiences = List.copyOf(builder.audiences);
     this.jwksUri = jwksUri;
+    this.postQuantum = builder.postQuantum;
     this.clockSkew = builder.clockSkew;
     HttpClient client = builder.httpClient;
     this.httpClient =
@@ -176,7 +188,14 @@ public final class TokenVerifier {
     Integer signatureBytes = SIGNATURE_BYTES.get(alg);
     if (signatureBytes == null) {
       throw new TokenVerificationException(
-          Reason.UNSUPPORTED_ALGORITHM, "Only ES256, ML-DSA-65 and ML-DSA-87 tokens are accepted.");
+          Reason.UNSUPPORTED_ALGORITHM,
+          postQuantum
+              ? "Only ES256, ML-DSA-65 and ML-DSA-87 tokens are accepted."
+              : "Only ES256 tokens are accepted.");
+    }
+    if (!postQuantum && !"ES256".equals(alg)) {
+      throw new TokenVerificationException(
+          Reason.UNSUPPORTED_ALGORITHM, "ML-DSA tokens are accepted only with postQuantum().");
     }
     if (header.has("crit")) {
       throw new TokenVerificationException(
@@ -249,6 +268,8 @@ public final class TokenVerifier {
         + audiences
         + ", jwksUri="
         + jwksUri
+        + ", postQuantum="
+        + postQuantum
         + "]";
   }
 
@@ -271,11 +292,11 @@ public final class TokenVerifier {
 
   private VerificationKey key(String kid) {
     Instant fetched = fetchedAt;
-    if ((fetched == null || clock.instant().isAfter(fetched.plus(CACHE_TTL))) && !coolingDown()) {
+    if ((fetched == null || !clock.instant().isBefore(fetched.plus(ttl))) && !coolingDown()) {
       refresh(true);
     }
-    if (fetchedAt == null) {
-      throw unavailable(null); // never fetched, and the last attempt failed moments ago
+    if (!fresh(MAX_CACHE_TTL)) {
+      throw unavailable(null); // never fetched, or the keys held are too old to trust
     }
     VerificationKey key = keys.get(kid);
     if (key == null && !coolingDown()) {
@@ -288,12 +309,20 @@ public final class TokenVerifier {
       if (unusable != null) {
         throw new TokenVerificationException(
             Reason.UNSUPPORTED_ALGORITHM,
-            "This Java runtime can't verify " + unusable + " (JDK 24 or later can).");
+            "This Java runtime can't verify "
+                + unusable
+                + " (JDK 24 or later can, or a provider such as Bouncy Castle).");
       }
       throw new TokenVerificationException(
           Reason.UNKNOWN_KEY, "The token's signing key is not among the issuer's keys.");
     }
     return key;
+  }
+
+  /** Whether keys are held that were fetched less than {@code age} ago. */
+  private boolean fresh(Duration age) {
+    Instant fetched = fetchedAt;
+    return fetched != null && clock.instant().isBefore(fetched.plus(age));
   }
 
   /** Whether the keys were last fetched, or a fetch tried, less than the cooldown ago. */
@@ -316,10 +345,10 @@ public final class TokenVerifier {
       try {
         load();
       } catch (TokenVerificationException e) {
-        if (keys.isEmpty() || !expired) {
+        if (keys.isEmpty() || !expired || !fresh(MAX_CACHE_TTL)) {
           throw e;
         }
-        // Keep verifying with the keys already held until the issuer answers again.
+        // Keep verifying with the keys already held, for up to an hour after their fetch.
       }
     } finally {
       lock.unlock();
@@ -329,6 +358,7 @@ public final class TokenVerifier {
   private void load() {
     lastAttempt = clock.instant();
     JsonNode document;
+    Duration maxAge;
     try {
       HttpRequest request =
           HttpRequest.newBuilder(jwksUri)
@@ -342,6 +372,7 @@ public final class TokenVerifier {
         throw new IOException("HTTP " + response.statusCode());
       }
       document = Json.mapper().readTree(response.body());
+      maxAge = maxAge(response.headers().allValues("Cache-Control"));
     } catch (IOException e) {
       throw unavailable(e);
     } catch (InterruptedException e) {
@@ -355,7 +386,8 @@ public final class TokenVerifier {
       for (JsonNode jwk : list) {
         String kid = jwk.path("kid").asText("");
         String keyAlg = jwk.path("alg").asText("");
-        if ("AKP".equals(jwk.path("kty").asText())
+        if (postQuantum
+            && "AKP".equals(jwk.path("kty").asText())
             && MLDSA_SPKI_PREFIX.containsKey(keyAlg)
             && !kid.isEmpty()
             && (!jwk.has("use") || "sig".equals(jwk.path("use").asText()))) {
@@ -391,7 +423,22 @@ public final class TokenVerifier {
     }
     keys = Map.copyOf(loaded);
     unsupported = Map.copyOf(unusable);
+    ttl = maxAge;
     fetchedAt = clock.instant();
+  }
+
+  /** How long a key set may be cached: its {@code max-age}, at most an hour, else five minutes. */
+  static Duration maxAge(List<String> cacheControl) {
+    for (String value : cacheControl) {
+      Matcher matcher = MAX_AGE.matcher(value);
+      if (matcher.find()) {
+        String seconds = matcher.group(1);
+        return seconds.length() > 9
+            ? MAX_CACHE_TTL
+            : Duration.ofSeconds(Math.min(Long.parseLong(seconds), MAX_CACHE_TTL.toSeconds()));
+      }
+    }
+    return CACHE_TTL;
   }
 
   private static TokenVerificationException unavailable(@Nullable Exception cause) {
@@ -411,15 +458,16 @@ public final class TokenVerifier {
   }
 
   /**
-   * An ML-DSA public key from its RFC 9964 {@code pub}, through the JDK's own provider.
+   * An ML-DSA public key from its RFC 9964 {@code pub}, through whichever provider has ML-DSA.
    *
-   * @throws java.security.NoSuchAlgorithmException on a runtime without ML-DSA (before JDK 24)
+   * @throws java.security.NoSuchAlgorithmException on a runtime without ML-DSA
    */
   private static PublicKey mldsaKey(String alg, String pub) throws GeneralSecurityException {
     byte[] raw = decodeKeyPart(pub);
     byte[] prefix = MLDSA_SPKI_PREFIX.get(alg);
-    if (prefix == null) {
-      throw new java.security.InvalidKeyException("not an ML-DSA algorithm: " + alg);
+    Integer size = MLDSA_KEY_BYTES.get(alg);
+    if (prefix == null || size == null || raw.length != size) {
+      throw new java.security.InvalidKeyException("not an " + alg + " public key");
     }
     byte[] spki = new byte[prefix.length + raw.length];
     System.arraycopy(prefix, 0, spki, 0, prefix.length);
@@ -490,6 +538,7 @@ public final class TokenVerifier {
     private @Nullable String issuer;
     private final List<String> audiences = new ArrayList<>();
     private @Nullable URI jwksUri;
+    private @Nullable String pqJwksUri;
     private boolean postQuantum;
     private Duration clockSkew = DEFAULT_CLOCK_SKEW;
     private @Nullable HttpClient httpClient;
@@ -532,35 +581,38 @@ public final class TokenVerifier {
 
     /**
      * Where the signing keys are published. Required unless given by {@link
-     * #discovery(DiscoveryDocument)}. Must use https, except for a loopback host.
+     * #discovery(DiscoveryDocument)}, whose key sets it replaces. Must use https, except for a
+     * loopback host.
      *
      * @param jwksUri the JWKS URI
      * @return this builder
      */
     public Builder jwksUri(String jwksUri) {
       this.jwksUri = checkUri(jwksUri);
+      this.pqJwksUri = null;
       return this;
     }
 
     /**
-     * Takes the issuer and the JWKS URI from the discovery document: {@code pq_jwks_uri} after
-     * {@link #postQuantum()}, else {@code jwks_uri}.
+     * Takes the issuer and the key sets from the discovery document: {@code jwks_uri}, or {@code
+     * pq_jwks_uri} with {@link #postQuantum()} when the document has one.
      *
      * @param discovery the document, from {@link Discovery#fetch(String)}
      * @return this builder
      */
     public Builder discovery(DiscoveryDocument discovery) {
       issuer(discovery.issuer());
-      String pqJwksUri = discovery.pqJwksUri();
-      return jwksUri(postQuantum && pqJwksUri != null ? pqJwksUri : discovery.jwksUri());
+      jwksUri(discovery.jwksUri());
+      this.pqJwksUri = discovery.pqJwksUri();
+      return this;
     }
 
     /**
      * Verifies the tokens of applications signed with ML-DSA-65 or ML-DSA-87 (FIPS 204, RFC 9964)
-     * too: {@link #discovery(DiscoveryDocument)} then reads the key set that holds the ML-DSA keys
-     * ({@code pq_jwks_uri}). Call it before {@code discovery}. ML-DSA needs JDK 24 or later; on an
-     * older runtime an ML-DSA token is refused with {@code UNSUPPORTED_ALGORITHM}, and ES256 tokens
-     * still verify.
+     * too, with the keys at the discovery document's {@code pq_jwks_uri}. Where the server has no
+     * post-quantum keys, its document has no {@code pq_jwks_uri}, and ES256 tokens verify as
+     * before. ML-DSA needs JDK 24 or later, or a registered provider such as Bouncy Castle;
+     * elsewhere an ML-DSA token is refused with {@code UNSUPPORTED_ALGORITHM}.
      *
      * @return this builder
      */
@@ -611,11 +663,14 @@ public final class TokenVerifier {
      * Builds the verifier. Makes no network call: the keys are fetched on first use.
      *
      * @return the verifier
-     * @throws IllegalStateException when the issuer, an audience or the JWKS URI is missing
+     * @throws IllegalStateException when the issuer, an audience or the JWKS URI is missing, or
+     *     with {@link #postQuantum()} the discovery document's {@code pq_jwks_uri} isn't an https
+     *     URL on its {@code jwks_uri}'s origin
      */
     public TokenVerifier build() {
       String iss = issuer;
       URI uri = jwksUri;
+      String pq = pqJwksUri;
       if (iss == null) {
         throw new IllegalStateException("A token verifier needs the issuer.");
       }
@@ -627,7 +682,34 @@ public final class TokenVerifier {
         throw new IllegalStateException(
             "A token verifier needs the JWKS URI, or a discovery document.");
       }
+      if (postQuantum && pq != null) {
+        uri = pqUri(pq, uri);
+      }
       return new TokenVerifier(this, iss, uri);
+    }
+
+    /** The post-quantum key set, which must be an https URL on the same origin as the other. */
+    private static URI pqUri(String pq, URI jwks) {
+      try {
+        URI uri = checkUri(pq);
+        if (origin(uri).equals(origin(jwks))) {
+          return uri;
+        }
+      } catch (IllegalArgumentException e) {
+        // reported below
+      }
+      throw new IllegalStateException(
+          "The discovery document's pq_jwks_uri must be an https URL on its jwks_uri's origin.");
+    }
+
+    private static String origin(URI uri) {
+      String scheme = Objects.requireNonNull(uri.getScheme()).toLowerCase(Locale.ROOT);
+      int port = uri.getPort() != -1 ? uri.getPort() : "https".equals(scheme) ? 443 : 80;
+      return scheme
+          + "://"
+          + Objects.requireNonNull(uri.getHost()).toLowerCase(Locale.ROOT)
+          + ":"
+          + port;
     }
 
     static URI checkUri(String value) {

@@ -8,11 +8,17 @@ All notable changes to the Qeet ID Java SDK are documented here. The format foll
 
 ### Added
 
-- **ML-DSA tokens (post-quantum).** `TokenVerifier.Builder.postQuantum()` makes `discovery(…)` read the key set that
-  also holds the ML-DSA keys (`pq_jwks_uri`, now `DiscoveryDocument.pqJwksUri()`), and the verifier accepts the tokens
-  of applications signed with ML-DSA-65 or ML-DSA-87 (FIPS 204, RFC 9964) through the JDK's own `ML-DSA` provider.
-  Each key verifies only its own algorithm. Needs JDK 24 or later at run time; elsewhere an ML-DSA token is refused
-  with `UNSUPPORTED_ALGORITHM`.
+- **ML-DSA tokens (post-quantum).** With `TokenVerifier.Builder.postQuantum()`, the verifier reads the key set that
+  also holds the ML-DSA keys (`pq_jwks_uri`, now `DiscoveryDocument.pqJwksUri()`) and accepts the tokens of
+  applications signed with ML-DSA-65 or ML-DSA-87 (FIPS 204, RFC 9964). Each key verifies only its own algorithm.
+  Without a `pq_jwks_uri` (post-quantum off on the server) it keeps to `jwks_uri` and ES256; a `pq_jwks_uri` on
+  another origin is refused. Needs JDK 24 or later at run time, or a registered provider such as Bouncy Castle;
+  elsewhere an ML-DSA token is refused with `UNSUPPORTED_ALGORITHM`.
+
+### Changed
+
+- `TokenVerifier` caches the keys for the key set's `Cache-Control: max-age`, at most an hour (still five minutes
+  without one), and stops using keys held through an outage once they are an hour old.
 
 ## [0.2.0] — 2026-11-21
 

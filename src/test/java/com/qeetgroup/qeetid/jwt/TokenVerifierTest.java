@@ -21,7 +21,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 class TokenVerifierTest {
@@ -395,24 +397,57 @@ class TokenVerifierTest {
   // ML-DSA (FIPS 204, RFC 9964): the tokens of applications that chose ML-DSA-65 or ML-DSA-87.
 
   private static void assumeMlDsa() {
-    org.junit.jupiter.api.Assumptions.assumeTrue(
-        Runtime.version().feature() >= 24, "ML-DSA needs JDK 24 or later");
+    Assumptions.assumeTrue(Jwts.hasMlDsa(), "ML-DSA needs JDK 24 or later");
+  }
+
+  private TokenVerifier pqVerifier() {
+    return TokenVerifier.builder()
+        .issuer(ISSUER)
+        .audience(AUDIENCE)
+        .jwksUri(server.url() + "/.well-known/jwks-pq.json")
+        .postQuantum()
+        .clock(clock)
+        .build();
   }
 
   private void serve(List<Map<String, Object>> jwks) {
     server.enqueue(200, Jwts.jwks(jwks));
   }
 
+  private DiscoveryDocument discover(@Nullable String pqJwksUri) {
+    server.enqueue(
+        200,
+        "{\"issuer\":\""
+            + ISSUER
+            + "\",\"jwks_uri\":\""
+            + server.url()
+            + "/.well-known/jwks.json\""
+            + (pqJwksUri == null ? "" : ",\"pq_jwks_uri\":\"" + pqJwksUri + "\"")
+            + "}");
+    DiscoveryDocument document = Discovery.fetch(server.url());
+    assertEquals(pqJwksUri, document.pqJwksUri());
+    return document;
+  }
+
+  private Map<String, Object> claimsNow() {
+    Map<String, Object> claims = claims();
+    claims.put("iat", clock.now.minusSeconds(10).getEpochSecond());
+    claims.put("nbf", clock.now.minusSeconds(10).getEpochSecond());
+    claims.put("exp", clock.now.plusSeconds(600).getEpochSecond());
+    return claims;
+  }
+
   @Test
-  void verifiesMlDsaTokensBesideEs256Ones() {
+  void verifiesMlDsa65AndMlDsa87TokensBesideEs256Ones() {
     assumeMlDsa();
     Jwts.PqKey pq65 = Jwts.pqKey("pq65", "ML-DSA-65");
     Jwts.PqKey pq87 = Jwts.pqKey("pq87", "ML-DSA-87");
     serve(List.of(Jwts.jwk(key1), Jwts.jwk(pq65), Jwts.jwk(pq87)));
-    TokenVerifier verifier = verifier();
+    TokenVerifier verifier = pqVerifier();
     assertEquals(ISSUER, verifier.verify(Jwts.token(pq65, Map.of(), claims())).issuer());
     assertEquals(ISSUER, verifier.verify(Jwts.token(pq87, Map.of(), claims())).issuer());
     assertEquals(ISSUER, verifier.verify(Jwts.token(key1, Map.of(), claims())).issuer());
+    assertEquals("/.well-known/jwks-pq.json", server.onlyRequest().path());
   }
 
   @Test
@@ -421,7 +456,7 @@ class TokenVerifierTest {
     Jwts.PqKey pq65 = Jwts.pqKey("pq65", "ML-DSA-65");
     Jwts.PqKey pq87 = Jwts.pqKey("pq87", "ML-DSA-87");
     serve(List.of(Jwts.jwk(key1), Jwts.jwk(pq65), Jwts.jwk(pq87)));
-    TokenVerifier verifier = verifier();
+    TokenVerifier verifier = pqVerifier();
     assertEquals(
         Reason.UNSUPPORTED_ALGORITHM,
         refusal(verifier, Jwts.token(pq65, Map.of("kid", "pq87"), claims())));
@@ -433,7 +468,21 @@ class TokenVerifierTest {
         refusal(verifier, Jwts.token(key1, Map.of("kid", "pq65"), claims())));
     assertEquals(
         Reason.UNSUPPORTED_ALGORITHM,
-        refusal(verifier, Jwts.token(pq65, Map.of("alg", "ML-DSA-44"), claims())));
+        refusal(verifier, Jwts.token(pq87, Map.of("alg", "ML-DSA-65"), claims())));
+  }
+
+  @Test
+  void acceptsOnlyTheAllowListedAlgorithms() {
+    serveKeys(key1);
+    TokenVerifier verifier = pqVerifier();
+    for (String alg :
+        new String[] {"none", "HS256", "HS512", "RS256", "ES384", "ML-DSA-44", "ml-dsa-65"}) {
+      assertEquals(
+          Reason.UNSUPPORTED_ALGORITHM,
+          refusal(verifier, Jwts.token(key1, Map.of("alg", alg), claims())),
+          alg);
+    }
+    assertTrue(server.requests().isEmpty(), "a refused algorithm fetches nothing");
   }
 
   @Test
@@ -441,10 +490,14 @@ class TokenVerifierTest {
     assumeMlDsa();
     Jwts.PqKey published = Jwts.pqKey("pq", "ML-DSA-65");
     Jwts.PqKey forger = Jwts.pqKey("pq", "ML-DSA-65");
-    serve(List.of(Jwts.jwk(published)));
-    TokenVerifier verifier = verifier();
+    Jwts.PqKey published87 = Jwts.pqKey("pq87", "ML-DSA-87");
+    Jwts.PqKey forger87 = Jwts.pqKey("pq87", "ML-DSA-87");
+    serve(List.of(Jwts.jwk(published), Jwts.jwk(published87)));
+    TokenVerifier verifier = pqVerifier();
     assertEquals(
         Reason.INVALID_SIGNATURE, refusal(verifier, Jwts.token(forger, Map.of(), claims())));
+    assertEquals(
+        Reason.INVALID_SIGNATURE, refusal(verifier, Jwts.token(forger87, Map.of(), claims())));
     String[] parts = Jwts.token(published, Map.of(), claims()).split("\\.", -1);
     Map<String, Object> changed = claims();
     changed.put("sub", "admin");
@@ -457,10 +510,12 @@ class TokenVerifierTest {
     assertEquals(
         Reason.INVALID_SIGNATURE,
         refusal(verifier, parts[0] + "." + parts[1] + "." + parts[2].substring(0, 100)));
+    assertEquals(
+        Reason.INVALID_SIGNATURE, refusal(verifier, Jwts.fakeToken("pq87", "ML-DSA-87", claims())));
   }
 
   @Test
-  void skipsAkpKeysThatDontNameTheirAlgorithm() {
+  void skipsAkpKeysThatDontNameTheirAlgorithmOrHaveTheWrongSize() {
     assumeMlDsa();
     Jwts.PqKey pq = Jwts.pqKey("pq", "ML-DSA-65");
     Map<String, Object> noAlg = new LinkedHashMap<>(Jwts.jwk(pq));
@@ -469,26 +524,184 @@ class TokenVerifierTest {
     wrongSize.put("alg", "ML-DSA-87");
     wrongSize.put("kid", "wrong");
     serve(List.of(noAlg, wrongSize));
-    TokenVerifier verifier = verifier();
+    TokenVerifier verifier = pqVerifier();
     assertEquals(Reason.UNKNOWN_KEY, refusal(verifier, Jwts.token(pq, Map.of(), claims())));
+    assertEquals(
+        Reason.UNKNOWN_KEY,
+        refusal(verifier, Jwts.token(pq, Map.of("kid", "wrong", "alg", "ML-DSA-87"), claims())));
   }
 
   @Test
-  void discoveryWithPostQuantumReadsPqJwksUri() {
-    server.enqueue(
-        200,
-        "{\"issuer\":\""
-            + ISSUER
-            + "\",\"jwks_uri\":\""
-            + server.url()
-            + "/.well-known/jwks.json\",\"pq_jwks_uri\":\""
-            + server.url()
-            + "/.well-known/jwks-pq.json\"}");
-    DiscoveryDocument document = Discovery.fetch(server.url() + "/");
-    TokenVerifier pq =
-        TokenVerifier.builder().postQuantum().discovery(document).audience(AUDIENCE).build();
+  void withoutPostQuantumAcceptsOnlyEs256() {
+    serve(List.of(Jwts.jwk(key1), Jwts.fakeJwk("pq", "ML-DSA-65")));
+    TokenVerifier verifier = verifier();
+    assertEquals(
+        Reason.UNSUPPORTED_ALGORITHM,
+        refusal(verifier, Jwts.fakeToken("pq", "ML-DSA-65", claims())));
+    assertTrue(server.requests().isEmpty());
+    verifier.verify(Jwts.token(key1, Map.of(), claims()));
+    assertEquals(
+        Reason.UNKNOWN_KEY, refusal(verifier, Jwts.token(key1, Map.of("kid", "pq"), claims())));
+  }
+
+  @Test
+  void anMlDsaTokenOnARuntimeWithoutMlDsaIsUnsupportedAndEs256StillVerifies() {
+    serve(List.of(Jwts.jwk(key1), Jwts.fakeJwk("pq65", "ML-DSA-65")));
+    TokenVerifier verifier = pqVerifier();
+    assertEquals(
+        Jwts.hasMlDsa() ? Reason.INVALID_SIGNATURE : Reason.UNSUPPORTED_ALGORITHM,
+        refusal(verifier, Jwts.fakeToken("pq65", "ML-DSA-65", claims())));
+    verifier.verify(Jwts.token(key1, Map.of(), claims()));
+    assertEquals(1, server.requests().size());
+  }
+
+  @Test
+  void discoveryWithPqJwksUriReadsItOnlyWithPostQuantum() {
+    assumeMlDsa();
+    DiscoveryDocument document = discover(server.url() + "/.well-known/jwks-pq.json");
+    TokenVerifier before =
+        TokenVerifier.builder()
+            .postQuantum()
+            .discovery(document)
+            .audience(AUDIENCE)
+            .clock(clock)
+            .build();
+    TokenVerifier after =
+        TokenVerifier.builder().discovery(document).postQuantum().audience(AUDIENCE).build();
     TokenVerifier plain = TokenVerifier.builder().discovery(document).audience(AUDIENCE).build();
-    assertTrue(pq.jwksUri().toString().endsWith("/.well-known/jwks-pq.json"));
+    assertTrue(before.jwksUri().toString().endsWith("/.well-known/jwks-pq.json"));
+    assertTrue(after.jwksUri().toString().endsWith("/.well-known/jwks-pq.json"));
     assertTrue(plain.jwksUri().toString().endsWith("/.well-known/jwks.json"));
+    Jwts.PqKey pq87 = Jwts.pqKey("pq87", "ML-DSA-87");
+    serve(List.of(Jwts.jwk(key1), Jwts.jwk(pq87)));
+    before.verify(Jwts.token(pq87, Map.of(), claims()));
+    assertEquals("/.well-known/jwks-pq.json", server.lastRequest().path());
+  }
+
+  @Test
+  void discoveryWithoutPqJwksUriKeepsToJwksJsonWithoutErrors() {
+    DiscoveryDocument document = discover(null);
+    TokenVerifier verifier =
+        TokenVerifier.builder()
+            .discovery(document)
+            .postQuantum()
+            .audience(AUDIENCE)
+            .clock(clock)
+            .build();
+    assertTrue(verifier.jwksUri().toString().endsWith("/.well-known/jwks.json"));
+    serveKeys(key1);
+    verifier.verify(Jwts.token(key1, Map.of(), claims()));
+    assertEquals("/.well-known/jwks.json", server.lastRequest().path());
+  }
+
+  @Test
+  void refusesAPqJwksUriOnAnotherOrigin() {
+    for (String pq :
+        new String[] {
+          "https://keys.example/.well-known/jwks-pq.json",
+          "http://127.0.0.2:1/.well-known/jwks-pq.json",
+          "not a url"
+        }) {
+      DiscoveryDocument document = discover(pq);
+      TokenVerifier.Builder builder =
+          TokenVerifier.builder().discovery(document).audience(AUDIENCE);
+      assertTrue(builder.build().jwksUri().toString().endsWith("/.well-known/jwks.json"), pq);
+      assertThrows(IllegalStateException.class, () -> builder.postQuantum().build(), pq);
+    }
+  }
+
+  @Test
+  void anExplicitJwksUriReplacesTheDiscoveredKeySets() {
+    DiscoveryDocument document = discover(server.url() + "/.well-known/jwks-pq.json");
+    TokenVerifier verifier =
+        TokenVerifier.builder()
+            .discovery(document)
+            .jwksUri(server.url() + "/keys")
+            .postQuantum()
+            .audience(AUDIENCE)
+            .build();
+    assertTrue(verifier.jwksUri().toString().endsWith("/keys"));
+    assertTrue(verifier.toString().contains("postQuantum=true"));
+  }
+
+  @Test
+  void refetchesOnceForAnUnknownMlDsaKid() {
+    assumeMlDsa();
+    serveKeys(key1);
+    TokenVerifier verifier = pqVerifier();
+    verifier.verify(Jwts.token(key1, Map.of(), claims()));
+    clock.advance(Duration.ofSeconds(31));
+    Jwts.PqKey rotatedIn = Jwts.pqKey("pq-next", "ML-DSA-65");
+    serve(List.of(Jwts.jwk(key1), Jwts.jwk(rotatedIn)));
+    verifier.verify(Jwts.token(rotatedIn, Map.of(), claimsNow()));
+    assertEquals(2, server.requests().size());
+
+    String madeUp = Jwts.fakeToken("made-up", "ML-DSA-87", claimsNow());
+    assertEquals(Reason.UNKNOWN_KEY, refusal(verifier, madeUp));
+    assertEquals(Reason.UNKNOWN_KEY, refusal(verifier, madeUp));
+    assertEquals(2, server.requests().size(), "an unknown kid within the cooldown fetches nothing");
+
+    clock.advance(Duration.ofSeconds(31));
+    serve(List.of(Jwts.jwk(key1), Jwts.jwk(rotatedIn)));
+    assertEquals(Reason.UNKNOWN_KEY, refusal(verifier, madeUp));
+    assertEquals(3, server.requests().size(), "one refresh, then the kid is refused");
+  }
+
+  @Test
+  void cachesForTheKeySetsMaxAgeUpToAnHour() {
+    server.enqueue(
+        MockServer.Reply.json(200, Jwts.jwks(List.of(Jwts.jwk(key1))))
+            .withHeader("Cache-Control", "public, max-age=3600"));
+    TokenVerifier verifier = pqVerifier();
+    verifier.verify(Jwts.token(key1, Map.of(), claims()));
+    clock.advance(Duration.ofMinutes(59));
+    verifier.verify(Jwts.token(key1, Map.of(), claimsNow()));
+    assertEquals(1, server.requests().size());
+    clock.advance(Duration.ofMinutes(1));
+    server.enqueue(
+        MockServer.Reply.json(200, Jwts.jwks(List.of(Jwts.jwk(key1))))
+            .withHeader("Cache-Control", "max-age=86400"));
+    verifier.verify(Jwts.token(key1, Map.of(), claimsNow()));
+    assertEquals(2, server.requests().size());
+    clock.advance(Duration.ofHours(1));
+    server.enqueue(
+        MockServer.Reply.json(200, Jwts.jwks(List.of(Jwts.jwk(key1))))
+            .withHeader("Cache-Control", "max-age=120"));
+    verifier.verify(Jwts.token(key1, Map.of(), claimsNow()));
+    assertEquals(3, server.requests().size(), "a day's max-age is held to an hour");
+    clock.advance(Duration.ofSeconds(121));
+    serveKeys(key1);
+    verifier.verify(Jwts.token(key1, Map.of(), claimsNow()));
+    assertEquals(4, server.requests().size());
+  }
+
+  @Test
+  void readsMaxAgeFromCacheControl() {
+    assertEquals(Duration.ofMinutes(10), TokenVerifier.maxAge(List.of("public, max-age=600")));
+    assertEquals(Duration.ofSeconds(60), TokenVerifier.maxAge(List.of("MAX-AGE=\"60\"")));
+    assertEquals(Duration.ZERO, TokenVerifier.maxAge(List.of("no-cache", "max-age=0")));
+    assertEquals(Duration.ofHours(1), TokenVerifier.maxAge(List.of("max-age=99999999999")));
+    assertEquals(Duration.ofMinutes(5), TokenVerifier.maxAge(List.of("s-maxage=60")));
+    assertEquals(Duration.ofMinutes(5), TokenVerifier.maxAge(List.of()));
+  }
+
+  @Test
+  void stopsTrustingStaleKeysAnHourAfterTheirFetch() {
+    serveKeys(key1);
+    TokenVerifier verifier = verifier();
+    verifier.verify(Jwts.token(key1, Map.of(), claims()));
+    clock.advance(Duration.ofMinutes(6));
+    server.enqueue(503, "{}");
+    verifier.verify(Jwts.token(key1, Map.of(), claimsNow()));
+    clock.advance(Duration.ofMinutes(54));
+    server.enqueue(503, "{}");
+    assertEquals(
+        Reason.JWKS_UNAVAILABLE, refusal(verifier, Jwts.token(key1, Map.of(), claimsNow())));
+    assertEquals(
+        Reason.JWKS_UNAVAILABLE, refusal(verifier, Jwts.token(key1, Map.of(), claimsNow())));
+    assertEquals(3, server.requests().size());
+    clock.advance(Duration.ofSeconds(31));
+    serveKeys(key1);
+    verifier.verify(Jwts.token(key1, Map.of(), claimsNow()));
   }
 }

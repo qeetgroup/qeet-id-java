@@ -4,8 +4,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.security.KeyFactory;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.security.SecureRandom;
 import java.security.Signature;
 import java.security.interfaces.ECPublicKey;
 import java.security.spec.ECGenParameterSpec;
@@ -15,7 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Makes ES256 keys, JWKS documents and signed tokens for tests, with the JDK alone. */
+/** Makes ES256 and ML-DSA keys, JWKS documents and signed tokens for tests, with the JDK alone. */
 final class Jwts {
   private static final ObjectMapper MAPPER = new ObjectMapper();
   private static final Base64.Encoder B64 = Base64.getUrlEncoder().withoutPadding();
@@ -72,7 +74,17 @@ final class Jwts {
     }
   }
 
-  /** An ML-DSA key (JDK 24 or later), published as an AKP JWK (RFC 9964). */
+  /** Whether this runtime has ML-DSA: JDK 24 or later, or a registered provider. */
+  static boolean hasMlDsa() {
+    try {
+      KeyFactory.getInstance("ML-DSA-65");
+      return true;
+    } catch (GeneralSecurityException e) {
+      return false;
+    }
+  }
+
+  /** An ML-DSA key, published as an AKP JWK (RFC 9964). */
   record PqKey(String kid, String alg, KeyPair pair) {}
 
   static PqKey pqKey(String kid, String alg) {
@@ -113,6 +125,36 @@ final class Jwts {
     } catch (GeneralSecurityException e) {
       throw new IllegalStateException(e);
     }
+  }
+
+  /** An AKP JWK of random bytes, which any runtime can publish. */
+  static Map<String, Object> fakeJwk(String kid, String alg) {
+    Map<String, Object> jwk = new LinkedHashMap<>();
+    jwk.put("kty", "AKP");
+    jwk.put("alg", alg);
+    jwk.put("kid", kid);
+    jwk.put("use", "sig");
+    jwk.put("pub", B64.encodeToString(random("ML-DSA-65".equals(alg) ? 1952 : 2592)));
+    return jwk;
+  }
+
+  /** A token in an ML-DSA algorithm with a random signature of the right length. */
+  static String fakeToken(String kid, String alg, Map<String, Object> claims) {
+    Map<String, Object> h = new LinkedHashMap<>();
+    h.put("alg", alg);
+    h.put("typ", "JWT");
+    h.put("kid", kid);
+    return B64.encodeToString(json(h).getBytes(StandardCharsets.UTF_8))
+        + "."
+        + B64.encodeToString(json(claims).getBytes(StandardCharsets.UTF_8))
+        + "."
+        + B64.encodeToString(random("ML-DSA-65".equals(alg) ? 3309 : 4627));
+  }
+
+  private static byte[] random(int size) {
+    byte[] bytes = new byte[size];
+    new SecureRandom().nextBytes(bytes);
+    return bytes;
   }
 
   static String json(Object value) {

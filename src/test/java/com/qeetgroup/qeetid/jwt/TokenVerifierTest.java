@@ -676,13 +676,44 @@ class TokenVerifierTest {
   }
 
   @Test
-  void readsMaxAgeFromCacheControl() {
+  void readsMaxAgeFromCacheControlBetweenThirtySecondsAndAnHour() {
     assertEquals(Duration.ofMinutes(10), TokenVerifier.maxAge(List.of("public, max-age=600")));
     assertEquals(Duration.ofSeconds(60), TokenVerifier.maxAge(List.of("MAX-AGE=\"60\"")));
-    assertEquals(Duration.ZERO, TokenVerifier.maxAge(List.of("no-cache", "max-age=0")));
+    assertEquals(Duration.ofSeconds(30), TokenVerifier.maxAge(List.of("max-age=0")));
+    assertEquals(Duration.ofSeconds(30), TokenVerifier.maxAge(List.of("max-age=10")));
+    assertEquals(Duration.ofSeconds(30), TokenVerifier.maxAge(List.of("no-store")));
+    assertEquals(Duration.ofSeconds(30), TokenVerifier.maxAge(List.of("max-age=3600", "no-cache")));
+    assertEquals(Duration.ofHours(1), TokenVerifier.maxAge(List.of("max-age=7200")));
     assertEquals(Duration.ofHours(1), TokenVerifier.maxAge(List.of("max-age=99999999999")));
     assertEquals(Duration.ofMinutes(5), TokenVerifier.maxAge(List.of("s-maxage=60")));
+    assertEquals(Duration.ofMinutes(5), TokenVerifier.maxAge(List.of("max-age=soon")));
     assertEquals(Duration.ofMinutes(5), TokenVerifier.maxAge(List.of()));
+  }
+
+  @Test
+  void aZeroMaxAgeOrNoStoreStillCachesForThirtySeconds() {
+    server.enqueue(
+        MockServer.Reply.json(200, Jwts.jwks(List.of(Jwts.jwk(key1))))
+            .withHeader("Cache-Control", "max-age=0"));
+    TokenVerifier verifier = verifier();
+    for (int i = 0; i < 5; i++) {
+      verifier.verify(Jwts.token(key1, Map.of(), claims()));
+    }
+    clock.advance(Duration.ofSeconds(29));
+    verifier.verify(Jwts.token(key1, Map.of(), claimsNow()));
+    assertEquals(1, server.requests().size());
+    clock.advance(Duration.ofSeconds(1));
+    server.enqueue(
+        MockServer.Reply.json(200, Jwts.jwks(List.of(Jwts.jwk(key1))))
+            .withHeader("Cache-Control", "no-store"));
+    verifier.verify(Jwts.token(key1, Map.of(), claimsNow()));
+    clock.advance(Duration.ofSeconds(29));
+    verifier.verify(Jwts.token(key1, Map.of(), claimsNow()));
+    assertEquals(2, server.requests().size());
+    clock.advance(Duration.ofSeconds(1));
+    serveKeys(key1);
+    verifier.verify(Jwts.token(key1, Map.of(), claimsNow()));
+    assertEquals(3, server.requests().size());
   }
 
   @Test

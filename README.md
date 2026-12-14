@@ -357,8 +357,8 @@ claims.subject(); claims.organizationId(); claims.hasScope("invoices:read");
 
 Or configure it directly with `.issuer(…)` and `.jwksUri(…)`. Both the issuer and an audience are required. The verifier
 accepts ES256 only, needs a known `kid`, checks `iss`, `aud`, `exp`, `nbf` and `iat` with 30 seconds of clock skew
-(`clockSkew`), caches the keys for the key set's `Cache-Control: max-age` but never more than an hour (five minutes
-without one), refetches them for an unknown `kid` at most every 30 seconds, and keeps using the keys it has if the issuer
+(`clockSkew`), caches the keys for the key set's `Cache-Control: max-age`, held between 30 seconds and an hour (five
+minutes without one), refetches them for an unknown `kid` at most every 30 seconds, and keeps using the keys it has if the issuer
 is briefly unreachable, until they are an hour old.
 
 An application can have its tokens signed with ML-DSA-65 or ML-DSA-87 (FIPS 204, RFC 9964) instead of ES256. Their

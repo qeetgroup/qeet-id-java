@@ -17,8 +17,8 @@ All notable changes to the Qeet ID Java SDK are documented here. The format foll
 
 ### Changed
 
-- `TokenVerifier` caches the keys for the key set's `Cache-Control: max-age`, at most an hour (still five minutes
-  without one), and stops using keys held through an outage once they are an hour old.
+- `TokenVerifier` caches the keys for the key set's `Cache-Control: max-age`, held between 30 seconds and an hour
+  (`no-store` and `no-cache` count as 0; still five minutes without one), and stops using keys held through an outage once they are an hour old.
 
 ## [0.2.0] — 2026-11-21
 

@@ -33,7 +33,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.locks.ReentrantLock;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
@@ -55,10 +54,10 @@ import org.jspecify.annotations.Nullable;
  * are refused. ML-DSA needs a Java runtime that has it: JDK 24 or later, or a registered provider
  * such as Bouncy Castle. It needs a known {@code kid}; it checks the signature, {@code iss}, {@code
  * aud}, {@code exp}, {@code nbf} and {@code iat}, with a clock leeway (30 seconds by default). Keys
- * are cached for the key set's {@code Cache-Control: max-age}, at most an hour (five minutes when
- * it has none); a token naming an unknown {@code kid} refetches them at most every 30 seconds, so
- * made-up kids can't flood the issuer. If a refresh fails, the keys already held keep verifying
- * until they are an hour old.
+ * are cached for the key set's {@code Cache-Control: max-age}, held between 30 seconds and an hour
+ * (five minutes when it has none); a token naming an unknown {@code kid} refetches them at most
+ * every 30 seconds, so made-up kids can't flood the issuer. If a refresh fails, the keys already
+ * held keep verifying until they are an hour old.
  *
  * <p>A token verified offline stays valid until it expires (minutes), even if its session was
  * revoked meanwhile. Where revocation must take effect at once, introspect instead ({@code
@@ -74,8 +73,7 @@ public final class TokenVerifier {
   private static final Duration JWKS_TIMEOUT = Duration.ofSeconds(10);
   private static final int MAX_TOKEN_LENGTH = 16 * 1024;
   private static final Pattern BASE64URL = Pattern.compile("[A-Za-z0-9_-]*");
-  private static final Pattern MAX_AGE =
-      Pattern.compile("(?:^|[,\\s])max-age\\s*=\\s*\"?(\\d+)", Pattern.CASE_INSENSITIVE);
+  private static final Pattern DIGITS = Pattern.compile("[0-9]+");
 
   /** Each accepted algorithm, and the length of its signature in bytes. */
   private static final Map<String, Integer> SIGNATURE_BYTES =
@@ -427,18 +425,26 @@ public final class TokenVerifier {
     fetchedAt = clock.instant();
   }
 
-  /** How long a key set may be cached: its {@code max-age}, at most an hour, else five minutes. */
+  /** How long a key set may be cached: its {@code max-age} held to 30 s–1 h, else five minutes. */
   static Duration maxAge(List<String> cacheControl) {
-    for (String value : cacheControl) {
-      Matcher matcher = MAX_AGE.matcher(value);
-      if (matcher.find()) {
-        String seconds = matcher.group(1);
-        return seconds.length() > 9
-            ? MAX_CACHE_TTL
-            : Duration.ofSeconds(Math.min(Long.parseLong(seconds), MAX_CACHE_TTL.toSeconds()));
+    long seconds = -1;
+    for (String value : String.join(",", cacheControl).toLowerCase(Locale.ROOT).split(",", -1)) {
+      String directive = value.trim();
+      if (directive.equals("no-store") || directive.equals("no-cache")) {
+        return REFRESH_COOLDOWN;
+      }
+      if (seconds < 0 && directive.startsWith("max-age=")) {
+        String number = directive.substring("max-age=".length()).replaceAll("^\"|\"$", "");
+        if (DIGITS.matcher(number).matches()) {
+          seconds = number.length() > 9 ? Long.MAX_VALUE : Long.parseLong(number);
+        }
       }
     }
-    return CACHE_TTL;
+    if (seconds < 0) {
+      return CACHE_TTL;
+    }
+    return Duration.ofSeconds(
+        Math.max(REFRESH_COOLDOWN.toSeconds(), Math.min(seconds, MAX_CACHE_TTL.toSeconds())));
   }
 
   private static TokenVerificationException unavailable(@Nullable Exception cause) {

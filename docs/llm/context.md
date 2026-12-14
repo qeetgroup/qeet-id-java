@@ -52,7 +52,7 @@ Answers are records (`@JsonProperty` on multi-word fields, `Instant` times, non-
 `MessageDigest.isEqual`, 5-minute tolerance. `jwt/TokenVerifier` — ES256 via `SHA256withECDSAinP1363Format`, and
 ML-DSA-65/87 with `postQuantum()` (RFC 9964 AKP keys from `pq_jwks_uri`, same origin as `jwks_uri`) through any
 provider that has ML-DSA (the JDK's from 24), each key held to its own `alg`; issuer and audience required; JWKS cached
-for its `max-age` up to 1 hour (5 minutes without one), unknown-kid refetch at most every 30 s, stale keys kept through
+for its `max-age` held to 30 s–1 hour (5 minutes without one), unknown-kid refetch at most every 30 s, stale keys kept through
 an outage for up to 1 hour after their fetch; 30 s clock skew.
 
 ## Testing

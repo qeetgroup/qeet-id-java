@@ -6,6 +6,41 @@ All notable changes to the Qeet ID Java SDK are documented here. The format foll
 
 ## [Unreleased]
 
+### Changed (breaking)
+
+- **Email templates follow the API's new template shape.** The server's email templates take a template's words as
+  `content` (subject, preheader, heading, message, button text), with `translations` and `default_locale`, instead of
+  `subject` and `body`, so `emailTemplates().update(…)`, `preview(…)` and `sendTest(…)` failed against it.
+  `EmailTemplateContent` is now `(content, translations, defaultLocale)`, `EmailLocalizedContent` is
+  `(subject, preheader, heading, message, buttonText)`, `EmailTemplate` gains `content()`, `translations()`,
+  `defaultLocale()` and `kind()` in place of `subject()`, `body()` and `options()`, `EmailTemplatePreview` gains
+  `preheader()`, `emailTemplates().list(…)` returns an `EmailTemplateList` with the server's `capabilities()`, and
+  `EmailTemplateOptions` is gone. To update your code, replace
+  `new EmailTemplateContent(subject, body, options)` with
+  `new EmailTemplateContent(new EmailLocalizedContent(subject, preheader, heading, message, buttonText))`.
+
+### Added
+
+- **ML-DSA tokens (post-quantum).** With `TokenVerifier.Builder.postQuantum()`, the verifier reads the key set that
+  also holds the ML-DSA keys (`pq_jwks_uri`, now `DiscoveryDocument.pqJwksUri()`) and accepts the tokens of
+  applications signed with ML-DSA-65 or ML-DSA-87 (FIPS 204, RFC 9964). Each key verifies only its own algorithm.
+  Without a `pq_jwks_uri`, or when that key set answers 404 (post-quantum off on the server), it keeps to `jwks_uri`
+  and ES256; any other failure of it fails closed, and a `pq_jwks_uri` on another origin is refused. Needs JDK 24 or
+  later at run time, or a registered provider such as Bouncy Castle; elsewhere an ML-DSA token is refused with
+  `UNSUPPORTED_ALGORITHM`.
+- **RS256 tokens.** `TokenVerifier` also verifies RS256, for a server whose signing key is RSA: an RSA key of 2048 bits
+  or more, held to RS256 alone.
+- **Encryption keys.** `qeetId.encryptionKeys().get(organizationId)` reads what protects the organization's stored
+  secrets: the data key's strength, custody and rotation, and how long backups are kept.
+- `SigningKey` gains `activatesAt()`, when a candidate starts signing, and `retiredReason()`, `"compromised"` for a key
+  withdrawn at once.
+
+### Changed
+
+- `TokenVerifier` caches the keys for the key set's `Cache-Control: max-age`, held between 30 seconds and an hour
+  (`no-store` and `no-cache` count as 0; still five minutes without one), and stops using keys held through an outage
+  once they are an hour old.
+
 ## [0.2.0] — 2026-11-21
 
 Follows the API's rename of tenant to organization, and its single OAuth token endpoint. The API accepts no old names

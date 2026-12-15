@@ -72,6 +72,7 @@ import com.qeetgroup.qeetid.operations.AuditAnomalySettingsUpdateParams;
 import com.qeetgroup.qeetid.operations.AuditLogListParams;
 import com.qeetgroup.qeetid.operations.BillingProfileUpdateParams;
 import com.qeetgroup.qeetid.operations.CheckoutParams;
+import com.qeetgroup.qeetid.operations.EmailLocalizedContent;
 import com.qeetgroup.qeetid.operations.EmailTemplateContent;
 import com.qeetgroup.qeetid.operations.EmailTemplatePreviewParams;
 import com.qeetgroup.qeetid.operations.EmailTemplateTestParams;
@@ -85,6 +86,7 @@ import com.qeetgroup.qeetid.operations.SubscriptionUpdateParams;
 import com.qeetgroup.qeetid.testing.MockServer;
 import com.qeetgroup.qeetid.testing.TestClients;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
@@ -2501,11 +2503,19 @@ class ResourceRequestsTest {
             qeetId ->
                 qeetId
                     .emailTemplates()
-                    .update("p1", "p2", new EmailTemplateContent("v", "v", null)),
+                    .update(
+                        "p1",
+                        "p2",
+                        new EmailTemplateContent(
+                            new EmailLocalizedContent("s", null, "h", "m", "b"),
+                            Map.of("hi", new EmailLocalizedContent("s", "p", "h", "m", null)),
+                            "hi")),
             "PUT",
             "/v1/organizations/p1/email-templates/p2",
             null,
-            "{\"subject\":\"v\",\"body\":\"v\"}",
+            "{\"content\":{\"subject\":\"s\",\"heading\":\"h\",\"message\":\"m\",\"button_text\":\"b\"},"
+                + "\"translations\":{\"hi\":{\"subject\":\"s\",\"preheader\":\"p\",\"heading\":\"h\",\"message\":\"m\"}},"
+                + "\"default_locale\":\"hi\"}",
             false,
             true),
         row(
@@ -2547,12 +2557,15 @@ class ResourceRequestsTest {
                         "p1",
                         "p2",
                         EmailTemplateTestParams.builder()
-                            .draft(new EmailTemplateContent("v", "v", null))
+                            .draft(
+                                new EmailTemplateContent(
+                                    new EmailLocalizedContent("s", null, "h", "m", null)))
                             .build()),
             "POST",
             "/v1/organizations/p1/email-templates/p2/test",
             null,
-            "{\"draft\":{\"subject\":\"v\",\"body\":\"v\"}}",
+            "{\"draft\":{\"content\":{\"subject\":\"s\",\"heading\":\"h\",\"message\":\"m\"},"
+                + "\"translations\":{}}}",
             false,
             true),
         row(
@@ -2706,6 +2719,15 @@ class ResourceRequestsTest {
             qeetId -> qeetId.rateLimits().reset("p1"),
             "DELETE",
             "/v1/organizations/p1/rate-limits",
+            null,
+            null,
+            false,
+            true),
+        row(
+            "EncryptionKeys.get",
+            qeetId -> qeetId.encryptionKeys().get("p1"),
+            "GET",
+            "/v1/organizations/p1/encryption-keys",
             null,
             null,
             false,

@@ -31,16 +31,22 @@ public final class Discovery {
    * @throws ApiException when it answers with something other than a discovery document
    */
   public static DiscoveryDocument fetch(String baseUrl) {
-    return fetch(baseUrl, HttpClient.newBuilder().connectTimeout(TIMEOUT).build());
+    return fetch(
+        baseUrl,
+        HttpClient.newBuilder()
+            .connectTimeout(TIMEOUT)
+            .followRedirects(HttpClient.Redirect.NEVER)
+            .build());
   }
 
   /**
-   * Fetches {@code {baseUrl}/.well-known/openid-configuration} with your HTTP client.
+   * Fetches {@code {baseUrl}/.well-known/openid-configuration} with your HTTP client. If it follows
+   * redirects, a document that lands on plain http after https is refused.
    *
    * @param baseUrl the API's base URL
    * @param httpClient the client
    * @return the document
-   * @throws NetworkException when the server can't be reached
+   * @throws NetworkException when the server can't be reached, or a redirect leaves https
    * @throws ApiException when it answers with something other than a discovery document
    */
   public static DiscoveryDocument fetch(String baseUrl, HttpClient httpClient) {
@@ -64,6 +70,10 @@ public final class Discovery {
       throw new NetworkException("Discovery could not reach " + uri + ".", e);
     } catch (InterruptedException e) {
       throw NetworkException.interrupted(e);
+    }
+    if (!TokenVerifier.redirectAllowed(uri, response.uri(), false)) {
+      throw new NetworkException(
+          "Discovery was redirected to " + response.uri() + ", which isn't https.", null);
     }
     String requestId = response.headers().firstValue("x-request-id").orElse(null);
     if (response.statusCode() == 200) {

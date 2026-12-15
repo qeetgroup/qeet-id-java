@@ -20,6 +20,7 @@ import java.security.spec.ECGenParameterSpec;
 import java.security.spec.ECParameterSpec;
 import java.security.spec.ECPoint;
 import java.security.spec.ECPublicKeySpec;
+import java.security.spec.RSAPublicKeySpec;
 import java.security.spec.X509EncodedKeySpec;
 import java.time.Clock;
 import java.time.Duration;
@@ -32,6 +33,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -49,15 +51,16 @@ import org.jspecify.annotations.Nullable;
  * AccessTokenClaims claims = verifier.verify(bearerToken);    // throws TokenVerificationException
  * }</pre>
  *
- * <p>It accepts ES256, and with {@link Builder#postQuantum()} ML-DSA-65 and ML-DSA-87 (FIPS 204,
- * RFC 9964) too, each key only in its own algorithm, so {@code none}, HMAC and algorithm confusion
- * are refused. ML-DSA needs a Java runtime that has it: JDK 24 or later, or a registered provider
- * such as Bouncy Castle. It needs a known {@code kid}; it checks the signature, {@code iss}, {@code
- * aud}, {@code exp}, {@code nbf} and {@code iat}, with a clock leeway (30 seconds by default). Keys
- * are cached for the key set's {@code Cache-Control: max-age}, held between 30 seconds and an hour
- * (five minutes when it has none); a token naming an unknown {@code kid} refetches them at most
- * every 30 seconds, so made-up kids can't flood the issuer. If a refresh fails, the keys already
- * held keep verifying until they are an hour old.
+ * <p>It accepts ES256 and RS256 (with keys of 2048 bits or more), and with {@link
+ * Builder#postQuantum()} ML-DSA-65 and ML-DSA-87 (FIPS 204, RFC 9964) too, each key only in its own
+ * algorithm, so {@code none}, HMAC and algorithm confusion are refused. ML-DSA needs a Java runtime
+ * that has it: JDK 24 or later, or a registered provider such as Bouncy Castle. It needs a known
+ * {@code kid}; it checks the signature, {@code iss}, {@code aud}, {@code exp}, {@code nbf} and
+ * {@code iat}, with a clock leeway (30 seconds by default). Keys are cached for the key set's
+ * {@code Cache-Control: max-age}, held between 30 seconds and an hour (five minutes when it has
+ * none); a token naming an unknown {@code kid} refetches them at most every 30 seconds, so made-up
+ * kids can't flood the issuer. If a refresh fails, the keys already held keep verifying until they
+ * are an hour old.
  *
  * <p>A token verified offline stays valid until it expires (minutes), even if its session was
  * revoked meanwhile. Where revocation must take effect at once, introspect instead ({@code
@@ -75,9 +78,15 @@ public final class TokenVerifier {
   private static final Pattern BASE64URL = Pattern.compile("[A-Za-z0-9_-]*");
   private static final Pattern DIGITS = Pattern.compile("[0-9]+");
 
-  /** Each accepted algorithm, and the length of its signature in bytes. */
-  private static final Map<String, Integer> SIGNATURE_BYTES =
-      Map.of("ES256", 64, "ML-DSA-65", 3309, "ML-DSA-87", 4627);
+  /** The classical algorithms, always accepted. */
+  private static final Set<String> CLASSICAL = Set.of("ES256", "RS256");
+
+  /** The length of each ML-DSA signature in bytes (FIPS 204). */
+  private static final Map<String, Integer> MLDSA_SIGNATURE_BYTES =
+      Map.of("ML-DSA-65", 3309, "ML-DSA-87", 4627);
+
+  /** The smallest RSA key accepted (RFC 7518 section 3.3). */
+  private static final int MIN_RSA_BITS = 2048;
 
   /** The length of each ML-DSA public key in bytes (FIPS 204). */
   private static final Map<String, Integer> MLDSA_KEY_BYTES =
@@ -92,8 +101,8 @@ public final class TokenVerifier {
           "ML-DSA-65", hex("308207b2300b0609608648016503040312038207a100"),
           "ML-DSA-87", hex("30820a32300b060960864801650304031303820a2100"));
 
-  /** A published key, and the one algorithm it verifies. */
-  private record VerificationKey(String alg, PublicKey key) {}
+  /** A published key, the one algorithm it verifies, and the length of its signatures. */
+  private record VerificationKey(String alg, PublicKey key, int signatureBytes) {}
 
   private final String issuer;
   private final List<String> audiences;
@@ -188,15 +197,15 @@ public final class TokenVerifier {
     }
     JsonNode header = json(parts[0]);
     String alg = header.path("alg").asText("");
-    Integer signatureBytes = SIGNATURE_BYTES.get(alg);
-    if (signatureBytes == null) {
+    boolean mlDsa = MLDSA_SIGNATURE_BYTES.containsKey(alg);
+    if (!CLASSICAL.contains(alg) && !mlDsa) {
       throw new TokenVerificationException(
           Reason.UNSUPPORTED_ALGORITHM,
           postQuantum
-              ? "Only ES256, ML-DSA-65 and ML-DSA-87 tokens are accepted."
-              : "Only ES256 tokens are accepted.");
+              ? "Only ES256, RS256, ML-DSA-65 and ML-DSA-87 tokens are accepted."
+              : "Only ES256 and RS256 tokens are accepted.");
     }
-    if (!postQuantum && !"ES256".equals(alg)) {
+    if (mlDsa && !postQuantum) {
       throw new TokenVerificationException(
           Reason.UNSUPPORTED_ALGORITHM, "ML-DSA tokens are accepted only with postQuantum().");
     }
@@ -216,7 +225,7 @@ public final class TokenVerifier {
           Reason.UNSUPPORTED_ALGORITHM, "The token isn't signed with its key's algorithm.");
     }
     byte[] signature = decode(parts[2]);
-    if (signature.length != signatureBytes
+    if (signature.length != key.signatureBytes()
         || !signatureValid(key, parts[0] + "." + parts[1], signature)) {
       throw new TokenVerificationException(
           Reason.INVALID_SIGNATURE, "The token's signature is not valid.");
@@ -400,11 +409,31 @@ public final class TokenVerifier {
             && (!jwk.has("use") || "sig".equals(jwk.path("use").asText()))) {
           try {
             loaded.put(
-                kid, new VerificationKey(keyAlg, mldsaKey(keyAlg, jwk.path("pub").asText(""))));
+                kid,
+                new VerificationKey(
+                    keyAlg,
+                    mldsaKey(keyAlg, jwk.path("pub").asText("")),
+                    MLDSA_SIGNATURE_BYTES.getOrDefault(keyAlg, 0)));
           } catch (java.security.NoSuchAlgorithmException e) {
             unusable.put(kid, keyAlg);
           } catch (GeneralSecurityException | IllegalArgumentException e) {
             // A malformed key is skipped; the others still verify.
+          }
+          continue;
+        }
+        if ("RSA".equals(jwk.path("kty").asText())
+            && !kid.isEmpty()
+            && (!jwk.has("use") || "sig".equals(jwk.path("use").asText()))
+            && (!jwk.has("alg") || "RS256".equals(keyAlg))) {
+          try {
+            BigInteger modulus = new BigInteger(1, decodeKeyPart(jwk.path("n").asText("")));
+            BigInteger exponent = new BigInteger(1, decodeKeyPart(jwk.path("e").asText("")));
+            loaded.put(
+                kid,
+                new VerificationKey(
+                    "RS256", rsaKey(modulus, exponent), (modulus.bitLength() + 7) / 8));
+          } catch (GeneralSecurityException | IllegalArgumentException e) {
+            // A malformed or short key is skipped; the others still verify.
           }
           continue;
         }
@@ -422,7 +451,8 @@ public final class TokenVerifier {
                   "ES256",
                   ecKey(
                       decodeKeyPart(jwk.path("x").asText("")),
-                      decodeKeyPart(jwk.path("y").asText("")))));
+                      decodeKeyPart(jwk.path("y").asText(""))),
+                  64));
         } catch (GeneralSecurityException | IllegalArgumentException e) {
           // A malformed key is skipped; the others still verify.
         }
@@ -483,6 +513,14 @@ public final class TokenVerifier {
     return KeyFactory.getInstance("EC").generatePublic(new ECPublicKeySpec(point, spec));
   }
 
+  private static PublicKey rsaKey(BigInteger modulus, BigInteger exponent)
+      throws GeneralSecurityException {
+    if (modulus.bitLength() < MIN_RSA_BITS || exponent.signum() <= 0) {
+      throw new GeneralSecurityException("not an RSA key of 2048 bits or more");
+    }
+    return KeyFactory.getInstance("RSA").generatePublic(new RSAPublicKeySpec(modulus, exponent));
+  }
+
   /**
    * An ML-DSA public key from its RFC 9964 {@code pub}, through whichever provider has ML-DSA.
    *
@@ -512,11 +550,14 @@ public final class TokenVerifier {
   private static boolean signatureValid(
       VerificationKey key, String signingInput, byte[] signature) {
     try {
-      // JOSE ES256 signatures are R || S, which this JDK algorithm takes as is (RFC 7518 3.4);
-      // ML-DSA is pure ML-DSA with the empty context (RFC 9964).
+      // JOSE ES256 signatures are R || S (RFC 7518 3.4); ML-DSA is pure, empty context (RFC 9964).
       Signature verifier =
           Signature.getInstance(
-              "ES256".equals(key.alg()) ? "SHA256withECDSAinP1363Format" : key.alg());
+              switch (key.alg()) {
+                case "ES256" -> "SHA256withECDSAinP1363Format";
+                case "RS256" -> "SHA256withRSA";
+                default -> key.alg();
+              });
       verifier.initVerify(key.key());
       verifier.update(signingInput.getBytes(StandardCharsets.US_ASCII));
       return verifier.verify(signature);

@@ -2711,6 +2711,15 @@ class ResourceRequestsTest {
             false,
             true),
         row(
+            "EncryptionKeys.get",
+            qeetId -> qeetId.encryptionKeys().get("p1"),
+            "GET",
+            "/v1/organizations/p1/encryption-keys",
+            null,
+            null,
+            false,
+            true),
+        row(
             "Retention.get",
             qeetId -> qeetId.retention().get("p1"),
             "GET",

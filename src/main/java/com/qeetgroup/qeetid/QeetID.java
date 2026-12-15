@@ -37,6 +37,7 @@ import com.qeetgroup.qeetid.operations.Analytics;
 import com.qeetgroup.qeetid.operations.AuditLogs;
 import com.qeetgroup.qeetid.operations.Billing;
 import com.qeetgroup.qeetid.operations.EmailTemplates;
+import com.qeetgroup.qeetid.operations.EncryptionKeys;
 import com.qeetgroup.qeetid.operations.Gdpr;
 import com.qeetgroup.qeetid.operations.LogSinks;
 import com.qeetgroup.qeetid.operations.RateLimits;
@@ -124,6 +125,7 @@ public final class QeetID {
   private final Retention retention;
   private final LogSinks logSinks;
   private final RateLimits rateLimits;
+  private final EncryptionKeys encryptionKeys;
 
   private QeetID(Builder builder, String baseUrl) {
     Map<String, String> headers = Map.copyOf(builder.headers);
@@ -195,6 +197,7 @@ public final class QeetID {
     this.retention = new Retention(transport);
     this.logSinks = new LogSinks(transport);
     this.rateLimits = new RateLimits(transport);
+    this.encryptionKeys = new EncryptionKeys(transport);
   }
 
   /**
@@ -569,6 +572,15 @@ public final class QeetID {
    */
   public RateLimits rateLimits() {
     return rateLimits;
+  }
+
+  /**
+   * Reads what protects the organization's stored secrets.
+   *
+   * @return the encryptionKeys
+   */
+  public EncryptionKeys encryptionKeys() {
+    return encryptionKeys;
   }
 
   /** The base URL and which credential the client uses; never the credential itself. */

@@ -218,6 +218,7 @@ import com.qeetgroup.qeetid.operations.InvoicePayParams;
 import com.qeetgroup.qeetid.operations.LogSink;
 import com.qeetgroup.qeetid.operations.LogSinkCreateParams;
 import com.qeetgroup.qeetid.operations.LogSinkTestResult;
+import com.qeetgroup.qeetid.operations.OrganizationEncryptionKeys;
 import com.qeetgroup.qeetid.operations.OrganizationRateLimits;
 import com.qeetgroup.qeetid.operations.PaymentMethod;
 import com.qeetgroup.qeetid.operations.RateLimitBucket;
@@ -721,7 +722,7 @@ class ModelsTest {
             List.of()),
         record(
             SigningKey.class,
-            "{\"kid\": \"s_kid_849\", \"alg\": \"s_alg_850\", \"use\": \"s_use_851\", \"status\": \"s_status_852\", \"retire_at\": \"2026-11-05T10:00:00Z\", \"created_at\": \"2026-11-05T10:00:00Z\", \"activated_at\": \"2026-11-05T10:00:00Z\"}",
+            "{\"kid\": \"s_kid_849\", \"alg\": \"s_alg_850\", \"use\": \"s_use_851\", \"status\": \"s_status_852\", \"retire_at\": \"2026-11-05T10:00:00Z\", \"created_at\": \"2026-11-05T10:00:00Z\", \"activated_at\": \"2026-11-05T10:00:00Z\", \"activates_at\": \"2026-11-05T10:00:00Z\", \"retired_reason\": \"s_retired_reason_852\"}",
             List.of()),
         record(
             SocialProvider.class,
@@ -746,6 +747,10 @@ class ModelsTest {
         record(
             OrganizationDeletion.class,
             "{\"organization_id\": \"s_organization_id_898\", \"deletion_due_at\": \"2026-11-05T10:00:00Z\"}",
+            List.of()),
+        record(
+            OrganizationEncryptionKeys.class,
+            "{\"algorithm\": \"s_algorithm_898\", \"strength_bits\": 7, \"custody\": \"s_custody_898\", \"last_rotated_at\": \"2026-11-05T10:00:00Z\", \"rotation_days\": 7, \"backups_kept_days\": 7, \"purge_after_days\": 7}",
             List.of()),
         record(
             OrganizationRateLimits.class,

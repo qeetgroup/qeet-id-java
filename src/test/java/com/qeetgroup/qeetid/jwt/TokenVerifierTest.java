@@ -204,7 +204,7 @@ class TokenVerifierTest {
   }
 
   @Test
-  void acceptsOnlyEs256WithAKidAndNoCriticalHeaders() {
+  void refusesOtherAlgorithmsAKidlessTokenAndCriticalHeaders() {
     serveKeys(key1);
     TokenVerifier verifier = verifier();
     for (String alg : new String[] {"none", "HS256", "RS256", "ES384", "es256"}) {
@@ -394,6 +394,101 @@ class TokenVerifierTest {
     assertThrows(NetworkException.class, () -> Discovery.fetch(server.url()));
   }
 
+  // RS256: the tokens of a server whose default signing key is RSA.
+
+  @Test
+  void verifiesRs256TokensBesideEs256Ones() {
+    Jwts.RsaKey rsa = Jwts.rsaKey("r1", 2048);
+    Jwts.RsaKey rsa3072 = Jwts.rsaKey("r2", 3072);
+    serve(List.of(Jwts.jwk(key1), Jwts.jwk(rsa), Jwts.jwk(rsa3072)));
+    TokenVerifier verifier = verifier();
+    assertEquals(ISSUER, verifier.verify(Jwts.token(rsa, Map.of(), claims())).issuer());
+    assertEquals(ISSUER, verifier.verify(Jwts.token(rsa3072, Map.of(), claims())).issuer());
+    assertEquals(ISSUER, verifier.verify(Jwts.token(key1, Map.of(), claims())).issuer());
+    assertEquals(1, server.requests().size());
+  }
+
+  @Test
+  void holdsRsaKeysToRs256AndOtherKeysToTheirOwn() {
+    Jwts.RsaKey rsa = Jwts.rsaKey("r1", 2048);
+    serve(List.of(Jwts.jwk(key1), Jwts.jwk(rsa)));
+    TokenVerifier verifier = verifier();
+    assertEquals(
+        Reason.UNSUPPORTED_ALGORITHM,
+        refusal(verifier, Jwts.token(rsa, Map.of("kid", "k1"), claims())));
+    assertEquals(
+        Reason.UNSUPPORTED_ALGORITHM,
+        refusal(verifier, Jwts.token(key1, Map.of("kid", "r1"), claims())));
+    assertEquals(
+        Reason.UNSUPPORTED_ALGORITHM,
+        refusal(verifier, Jwts.token(rsa, Map.of("alg", "HS256"), claims())));
+  }
+
+  @Test
+  void refusesForgedRs256Signatures() {
+    Jwts.RsaKey published = Jwts.rsaKey("r1", 2048);
+    serve(List.of(Jwts.jwk(published)));
+    TokenVerifier verifier = verifier();
+    Jwts.RsaKey forger = new Jwts.RsaKey("r1", Jwts.rsaKey("x", 2048).pair());
+    assertEquals(
+        Reason.INVALID_SIGNATURE, refusal(verifier, Jwts.token(forger, Map.of(), claims())));
+    String[] parts = Jwts.token(published, Map.of(), claims()).split("\\.", -1);
+    Map<String, Object> changed = claims();
+    changed.put("scope", "admin");
+    String payload =
+        Base64.getUrlEncoder()
+            .withoutPadding()
+            .encodeToString(Jwts.json(changed).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    assertEquals(
+        Reason.INVALID_SIGNATURE, refusal(verifier, parts[0] + "." + payload + "." + parts[2]));
+    assertEquals(
+        Reason.INVALID_SIGNATURE,
+        refusal(verifier, parts[0] + "." + parts[1] + "." + parts[2].substring(4)));
+    assertEquals(Reason.INVALID_SIGNATURE, refusal(verifier, parts[0] + "." + parts[1] + ".AAAA"));
+  }
+
+  @Test
+  void skipsShortOrMislabelledRsaKeys() {
+    Jwts.RsaKey shortKey = Jwts.rsaKey("short", 1024);
+    Jwts.RsaKey ps256 = Jwts.rsaKey("ps", 2048);
+    Map<String, Object> mislabelled = new LinkedHashMap<>(Jwts.jwk(ps256));
+    mislabelled.put("alg", "PS256");
+    Jwts.RsaKey enc = Jwts.rsaKey("enc", 2048);
+    Map<String, Object> encryption = new LinkedHashMap<>(Jwts.jwk(enc));
+    encryption.put("use", "enc");
+    Jwts.RsaKey noAlg = Jwts.rsaKey("plain", 2048);
+    Map<String, Object> unlabelled = new LinkedHashMap<>(Jwts.jwk(noAlg));
+    unlabelled.remove("alg");
+    serve(List.of(Jwts.jwk(shortKey), mislabelled, encryption, unlabelled));
+    TokenVerifier verifier = verifier();
+    assertEquals(Reason.UNKNOWN_KEY, refusal(verifier, Jwts.token(shortKey, Map.of(), claims())));
+    assertEquals(Reason.UNKNOWN_KEY, refusal(verifier, Jwts.token(ps256, Map.of(), claims())));
+    assertEquals(Reason.UNKNOWN_KEY, refusal(verifier, Jwts.token(enc, Map.of(), claims())));
+    verifier.verify(Jwts.token(noAlg, Map.of(), claims()));
+  }
+
+  // Rotation: a key published ahead of signing, then the old one withdrawn.
+
+  @Test
+  void followsARotationWithinTheHourTheKeySetIsCached() {
+    server.enqueue(
+        MockServer.Reply.json(200, Jwts.jwks(List.of(Jwts.jwk(key1), Jwts.jwk(key2))))
+            .withHeader("Cache-Control", "public, max-age=3600"));
+    TokenVerifier verifier = verifier();
+    verifier.verify(Jwts.token(key1, Map.of(), claims()));
+    clock.advance(Duration.ofMinutes(30));
+    verifier.verify(Jwts.token(key2, Map.of(), claimsNow()));
+    assertEquals(1, server.requests().size(), "a key published ahead verifies without a fetch");
+
+    clock.advance(Duration.ofMinutes(30));
+    server.enqueue(
+        MockServer.Reply.json(200, Jwts.jwks(List.of(Jwts.jwk(key2))))
+            .withHeader("Cache-Control", "public, max-age=3600"));
+    verifier.verify(Jwts.token(key2, Map.of(), claimsNow()));
+    assertEquals(2, server.requests().size());
+    assertEquals(Reason.UNKNOWN_KEY, refusal(verifier, Jwts.token(key1, Map.of(), claimsNow())));
+  }
+
   // ML-DSA (FIPS 204, RFC 9964): the tokens of applications that chose ML-DSA-65 or ML-DSA-87.
 
   private static void assumeMlDsa() {
@@ -476,7 +571,9 @@ class TokenVerifierTest {
     serveKeys(key1);
     TokenVerifier verifier = pqVerifier();
     for (String alg :
-        new String[] {"none", "HS256", "HS512", "RS256", "ES384", "ML-DSA-44", "ml-dsa-65"}) {
+        new String[] {
+          "none", "HS256", "HS512", "RS384", "PS256", "ES384", "ML-DSA-44", "ml-dsa-65", "rs256"
+        }) {
       assertEquals(
           Reason.UNSUPPORTED_ALGORITHM,
           refusal(verifier, Jwts.token(key1, Map.of("alg", alg), claims())),

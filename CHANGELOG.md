@@ -15,6 +15,13 @@ All notable changes to the Qeet ID Java SDK are documented here. The format foll
   and ES256; any other failure of it fails closed, and a `pq_jwks_uri` on another origin is refused. Needs JDK 24 or later at run time, or a registered provider such as Bouncy Castle;
   elsewhere an ML-DSA token is refused with `UNSUPPORTED_ALGORITHM`.
 
+- **RS256 tokens.** `TokenVerifier` also verifies RS256, for a server whose signing key is RSA: an RSA key of 2048 bits
+  or more, held to RS256 alone.
+- **Encryption keys.** `qeetId.encryptionKeys().get(organizationId)` reads what protects the organization's stored
+  secrets: the data key's strength, custody and rotation, and how long backups are kept.
+- `SigningKey` gains `activatesAt()`, when a candidate starts signing, and `retiredReason()`, `"compromised"` for a key
+  withdrawn at once.
+
 ### Changed
 
 - `TokenVerifier` caches the keys for the key set's `Cache-Control: max-age`, held between 30 seconds and an hour

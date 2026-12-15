@@ -686,6 +686,13 @@ class TokenVerifierTest {
             .clock(clock)
             .build();
     assertTrue(verifier.jwksUri().toString().endsWith("/.well-known/jwks.json"));
+    TokenVerificationException refused =
+        assertThrows(
+            TokenVerificationException.class,
+            () -> verifier.verify(Jwts.fakeToken("pq65", "ML-DSA-65", claims())));
+    assertEquals(Reason.UNSUPPORTED_ALGORITHM, refused.reason());
+    assertTrue(refused.getMessage().contains("post-quantum tokens off"), refused.getMessage());
+    assertEquals(1, server.requests().size(), "refused before any key fetch");
     serveKeys(key1);
     verifier.verify(Jwts.token(key1, Map.of(), claims()));
     assertEquals("/.well-known/jwks.json", server.lastRequest().path());

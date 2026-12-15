@@ -108,6 +108,10 @@ public final class TokenVerifier {
   private final List<String> audiences;
   private final URI jwksUri;
   private final @Nullable URI classicJwksUri;
+
+  /** Whether the discovery document had no {@code pq_jwks_uri}: post-quantum is off there. */
+  private final boolean noPqKeySet;
+
   private final boolean postQuantum;
   private final Duration clockSkew;
   private final HttpClient httpClient;
@@ -131,6 +135,7 @@ public final class TokenVerifier {
     this.audiences = List.copyOf(builder.audiences);
     this.jwksUri = jwksUri;
     this.classicJwksUri = classicJwksUri;
+    this.noPqKeySet = builder.discovered && builder.pqJwksUri == null;
     this.postQuantum = builder.postQuantum;
     this.clockSkew = builder.clockSkew;
     HttpClient client = builder.httpClient;
@@ -208,6 +213,10 @@ public final class TokenVerifier {
     if (mlDsa && !postQuantum) {
       throw new TokenVerificationException(
           Reason.UNSUPPORTED_ALGORITHM, "ML-DSA tokens are accepted only with postQuantum().");
+    }
+    if (mlDsa && noPqKeySet) {
+      throw new TokenVerificationException(
+          Reason.UNSUPPORTED_ALGORITHM, "The issuer has post-quantum tokens off.");
     }
     if (header.has("crit")) {
       throw new TokenVerificationException(
@@ -606,6 +615,7 @@ public final class TokenVerifier {
     private final List<String> audiences = new ArrayList<>();
     private @Nullable URI jwksUri;
     private @Nullable String pqJwksUri;
+    private boolean discovered;
     private boolean postQuantum;
     private Duration clockSkew = DEFAULT_CLOCK_SKEW;
     private @Nullable HttpClient httpClient;
@@ -657,6 +667,7 @@ public final class TokenVerifier {
     public Builder jwksUri(String jwksUri) {
       this.jwksUri = checkUri(jwksUri);
       this.pqJwksUri = null;
+      this.discovered = false;
       return this;
     }
 
@@ -671,6 +682,7 @@ public final class TokenVerifier {
       issuer(discovery.issuer());
       jwksUri(discovery.jwksUri());
       this.pqJwksUri = discovery.pqJwksUri();
+      this.discovered = true;
       return this;
     }
 

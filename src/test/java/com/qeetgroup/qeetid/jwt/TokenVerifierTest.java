@@ -792,6 +792,74 @@ class TokenVerifierTest {
   }
 
   @Test
+  void refusesAKeySetOrDiscoveryRedirectedOffHttpsOrThePqKeySetOffItsOrigin() {
+    java.net.URI https = java.net.URI.create("https://api.id.qeet.in/.well-known/jwks-pq.json");
+    assertTrue(TokenVerifier.redirectAllowed(https, https, true));
+    assertTrue(
+        TokenVerifier.redirectAllowed(
+            https, java.net.URI.create("https://api.id.qeet.in/keys/pq.json"), true));
+    assertTrue(
+        TokenVerifier.redirectAllowed(
+            https, java.net.URI.create("https://cdn.example/jwks.json"), false));
+    assertFalse(
+        TokenVerifier.redirectAllowed(
+            https, java.net.URI.create("https://cdn.example/jwks.json"), true));
+    assertFalse(
+        TokenVerifier.redirectAllowed(
+            https, java.net.URI.create("http://api.id.qeet.in/.well-known/jwks-pq.json"), false));
+    assertFalse(
+        TokenVerifier.redirectAllowed(
+            https, java.net.URI.create("http://127.0.0.1:8080/jwks.json"), false));
+    assertFalse(
+        TokenVerifier.redirectAllowed(
+            https, java.net.URI.create("https://api.id.qeet.in:8443/jwks-pq.json"), true));
+    java.net.URI local = java.net.URI.create("http://127.0.0.1:8080/jwks.json");
+    assertTrue(
+        TokenVerifier.redirectAllowed(
+            local, java.net.URI.create("http://127.0.0.1:8080/keys"), true));
+    assertFalse(
+        TokenVerifier.redirectAllowed(
+            local, java.net.URI.create("http://keys.example/jwks.json"), false));
+  }
+
+  @Test
+  void aClientThatFollowsRedirectsCantMoveThePqKeySetOffItsOrigin() {
+    java.net.http.HttpClient following =
+        java.net.http.HttpClient.newBuilder()
+            .followRedirects(java.net.http.HttpClient.Redirect.ALWAYS)
+            .build();
+    try (MockServer elsewhere = new MockServer()) {
+      DiscoveryDocument document = discover(server.url() + "/.well-known/jwks-pq.json");
+      TokenVerifier verifier =
+          TokenVerifier.builder()
+              .discovery(document)
+              .postQuantum()
+              .audience(AUDIENCE)
+              .httpClient(following)
+              .clock(clock)
+              .build();
+      server.enqueue(
+          MockServer.Reply.empty(302).withHeader("Location", elsewhere.url() + "/jwks-pq.json"));
+      elsewhere.enqueue(200, Jwts.jwks(List.of(Jwts.jwk(key1))));
+      assertEquals(
+          Reason.JWKS_UNAVAILABLE, refusal(verifier, Jwts.token(key1, Map.of(), claims())));
+      assertEquals(1, elsewhere.requests().size(), "followed by the client, then refused");
+
+      TokenVerifier plain =
+          TokenVerifier.builder()
+              .discovery(document)
+              .audience(AUDIENCE)
+              .httpClient(following)
+              .clock(clock)
+              .build();
+      server.enqueue(
+          MockServer.Reply.empty(302).withHeader("Location", elsewhere.url() + "/jwks.json"));
+      elsewhere.enqueue(200, Jwts.jwks(List.of(Jwts.jwk(key1))));
+      plain.verify(Jwts.token(key1, Map.of(), claims()));
+    }
+  }
+
+  @Test
   void anExplicitJwksUriReplacesTheDiscoveredKeySets() {
     DiscoveryDocument document = discover(server.url() + "/.well-known/jwks-pq.json");
     TokenVerifier verifier =

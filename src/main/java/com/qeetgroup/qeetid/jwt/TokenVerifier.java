@@ -386,11 +386,11 @@ public final class TokenVerifier {
     Duration maxAge;
     boolean off = false;
     try {
-      HttpResponse<byte[]> response = fetch(jwksUri);
+      HttpResponse<byte[]> response = fetch(jwksUri, classicJwksUri != null);
       URI classic = classicJwksUri;
       if (response.statusCode() == 404 && classic != null) {
         // The issuer has post-quantum tokens off: its other keys are in jwks_uri.
-        response = fetch(classic);
+        response = fetch(classic, false);
         off = true;
       }
       if (response.statusCode() != 200) {
@@ -474,14 +474,42 @@ public final class TokenVerifier {
     fetchedAt = clock.instant();
   }
 
-  private HttpResponse<byte[]> fetch(URI uri) throws IOException, InterruptedException {
+  /** Fetches a key set; with {@code sameOrigin}, a redirect off its origin is refused. */
+  private HttpResponse<byte[]> fetch(URI uri, boolean sameOrigin)
+      throws IOException, InterruptedException {
     HttpRequest request =
         HttpRequest.newBuilder(uri)
             .timeout(JWKS_TIMEOUT)
             .header("Accept", "application/json")
             .GET()
             .build();
-    return httpClient.send(request, HttpResponse.BodyHandlers.ofByteArray());
+    HttpResponse<byte[]> response =
+        httpClient.send(request, HttpResponse.BodyHandlers.ofByteArray());
+    if (!redirectAllowed(uri, response.uri(), sameOrigin)) {
+      throw new IOException("The key set was redirected to " + response.uri());
+    }
+    return response;
+  }
+
+  /**
+   * Whether a response to {@code requested} may be trusted from {@code landed}, where an HTTP
+   * client that follows redirects took it: never from plain http after https, nor from a URL {@link
+   * Builder#checkUri} refuses, and with {@code sameOrigin} only from the same origin.
+   */
+  static boolean redirectAllowed(URI requested, URI landed, boolean sameOrigin) {
+    if (landed.equals(requested)) {
+      return true;
+    }
+    try {
+      Builder.checkUri(landed.toString());
+    } catch (IllegalArgumentException e) {
+      return false;
+    }
+    if ("https".equalsIgnoreCase(requested.getScheme())
+        && !"https".equalsIgnoreCase(landed.getScheme())) {
+      return false;
+    }
+    return !sameOrigin || Builder.origin(landed).equals(Builder.origin(requested));
   }
 
   /** How long a key set may be cached: its {@code max-age} held to 30 s–1 h, else five minutes. */
@@ -718,7 +746,8 @@ public final class TokenVerifier {
     }
 
     /**
-     * The HTTP client that fetches the keys.
+     * The HTTP client that fetches the keys. If it follows redirects, a key set that lands on plain
+     * http after https is refused, and so is a post-quantum key set that lands off its origin.
      *
      * @param httpClient the client
      * @return this builder
@@ -782,7 +811,7 @@ public final class TokenVerifier {
           "The discovery document's pq_jwks_uri must be an https URL on its jwks_uri's origin.");
     }
 
-    private static String origin(URI uri) {
+    static String origin(URI uri) {
       String scheme = Objects.requireNonNull(uri.getScheme()).toLowerCase(Locale.ROOT);
       int port = uri.getPort() != -1 ? uri.getPort() : "https".equals(scheme) ? 443 : 80;
       return scheme

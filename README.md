@@ -193,6 +193,11 @@ ListResult<Secret> secrets = qeetId.secrets().list(organizationId);   // secrets
 
 // On an update, null is sent as an explicit null, which clears the field.
 qeetId.users().update(userId, UserUpdateParams.builder().phone(null).build());
+
+// An email template's words: subject, preview text, heading, message and button; Qeet ID adds the rest.
+qeetId.emailTemplates().update(organizationId, "password_reset", new EmailTemplateContent(
+    new EmailLocalizedContent("Reset your password", null, "Reset your password",
+        "Use the button below to choose a new password.", "Choose a new password")));
 ```
 
 The SDK covers the calls an API key may make. A person's own account (their sessions, factors, passkeys, email changes)

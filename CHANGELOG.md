@@ -6,6 +6,19 @@ All notable changes to the Qeet ID Java SDK are documented here. The format foll
 
 ## [Unreleased]
 
+### Changed (breaking)
+
+- **Email templates follow the API's new template shape.** The server's email templates take a template's words as
+  `content` (subject, preheader, heading, message, button text), with `translations` and `default_locale`, instead of
+  `subject` and `body`, so `emailTemplates().update(…)`, `preview(…)` and `sendTest(…)` failed against it.
+  `EmailTemplateContent` is now `(content, translations, defaultLocale)`, `EmailLocalizedContent` is
+  `(subject, preheader, heading, message, buttonText)`, `EmailTemplate` gains `content()`, `translations()`,
+  `defaultLocale()` and `kind()` in place of `subject()`, `body()` and `options()`, `EmailTemplatePreview` gains
+  `preheader()`, `emailTemplates().list(…)` returns an `EmailTemplateList` with the server's `capabilities()`, and
+  `EmailTemplateOptions` is gone. To update your code, replace
+  `new EmailTemplateContent(subject, body, options)` with
+  `new EmailTemplateContent(new EmailLocalizedContent(subject, preheader, heading, message, buttonText))`.
+
 ## [0.2.0] — 2026-11-21
 
 Follows the API's rename of tenant to organization, and its single OAuth token endpoint. The API accepts no old names

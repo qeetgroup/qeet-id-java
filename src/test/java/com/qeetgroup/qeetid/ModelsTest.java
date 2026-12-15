@@ -204,7 +204,7 @@ import com.qeetgroup.qeetid.operations.CheckoutResult;
 import com.qeetgroup.qeetid.operations.EmailLocalizedContent;
 import com.qeetgroup.qeetid.operations.EmailTemplate;
 import com.qeetgroup.qeetid.operations.EmailTemplateContent;
-import com.qeetgroup.qeetid.operations.EmailTemplateOptions;
+import com.qeetgroup.qeetid.operations.EmailTemplateList;
 import com.qeetgroup.qeetid.operations.EmailTemplatePreview;
 import com.qeetgroup.qeetid.operations.EmailTemplatePreviewParams;
 import com.qeetgroup.qeetid.operations.EmailTemplateTestParams;
@@ -471,23 +471,23 @@ class ModelsTest {
             List.of()),
         record(
             EmailLocalizedContent.class,
-            "{\"subject\": \"s_subject_322\", \"body\": \"s_body_323\", \"preheader\": \"s_preheader_324\", \"body_html\": \"s_body_html_325\"}",
+            "{\"subject\": \"s_subject_322\", \"preheader\": \"s_preheader_322\", \"heading\": \"s_heading_322\", \"message\": \"s_message_322\", \"button_text\": \"s_button_text_322\"}",
             List.of()),
         record(
             EmailTemplate.class,
-            "{\"subject\": \"s_subject_326\", \"body\": \"s_body_327\", \"options\": {\"preheader\": \"s_preheader_328\", \"body_html\": \"s_body_html_329\", \"default_locale\": \"s_default_locale_330\", \"show_logo\": true, \"alignment\": \"s_alignment_331\", \"translations\": {\"k\": {\"subject\": \"s_subject_332\", \"body\": \"s_body_333\", \"preheader\": \"s_preheader_334\", \"body_html\": \"s_body_html_335\"}}}, \"key\": \"s_key_336\", \"name\": \"s_name_337\", \"description\": \"s_description_338\", \"variables\": [\"s_variables_339\"], \"custom\": true, \"delivery_scope\": \"s_delivery_scope_340\"}",
+            "{\"content\": {\"subject\": \"s_subject_326\", \"preheader\": \"s_preheader_326\", \"heading\": \"s_heading_326\", \"message\": \"s_message_326\", \"button_text\": \"s_button_text_326\"}, \"translations\": {\"hi\": {\"subject\": \"s_subject_332\", \"preheader\": \"s_preheader_332\", \"heading\": \"s_heading_332\", \"message\": \"s_message_332\", \"button_text\": \"s_button_text_332\"}}, \"default_locale\": \"s_default_locale_330\", \"key\": \"s_key_336\", \"name\": \"s_name_337\", \"description\": \"s_description_338\", \"kind\": \"s_kind_339\", \"variables\": [\"s_variables_339\"], \"custom\": true, \"delivery_scope\": \"s_delivery_scope_340\"}",
             List.of()),
         record(
             EmailTemplateContent.class,
-            "{\"subject\": \"s_subject_341\", \"body\": \"s_body_342\", \"options\": {\"preheader\": \"s_preheader_343\", \"body_html\": \"s_body_html_344\", \"default_locale\": \"s_default_locale_345\", \"show_logo\": true, \"alignment\": \"s_alignment_346\", \"translations\": {\"k\": {\"subject\": \"s_subject_347\", \"body\": \"s_body_348\", \"preheader\": \"s_preheader_349\", \"body_html\": \"s_body_html_350\"}}}}",
+            "{\"content\": {\"subject\": \"s_subject_341\", \"preheader\": \"s_preheader_341\", \"heading\": \"s_heading_341\", \"message\": \"s_message_341\", \"button_text\": \"s_button_text_341\"}, \"translations\": {\"hi\": {\"subject\": \"s_subject_347\", \"preheader\": \"s_preheader_347\", \"heading\": \"s_heading_347\", \"message\": \"s_message_347\", \"button_text\": \"s_button_text_347\"}}, \"default_locale\": \"s_default_locale_345\"}",
             List.of()),
         record(
-            EmailTemplateOptions.class,
-            "{\"preheader\": \"s_preheader_351\", \"body_html\": \"s_body_html_352\", \"default_locale\": \"s_default_locale_353\", \"show_logo\": true, \"alignment\": \"s_alignment_354\", \"translations\": {\"k\": {\"subject\": \"s_subject_355\", \"body\": \"s_body_356\", \"preheader\": \"s_preheader_357\", \"body_html\": \"s_body_html_358\"}}}",
+            EmailTemplateList.class,
+            "{\"items\": [{\"content\": {\"subject\": \"s_subject_326\", \"preheader\": \"s_preheader_326\", \"heading\": \"s_heading_326\", \"message\": \"s_message_326\", \"button_text\": \"s_button_text_326\"}, \"translations\": {\"hi\": {\"subject\": \"s_subject_332\", \"preheader\": \"s_preheader_332\", \"heading\": \"s_heading_332\", \"message\": \"s_message_332\", \"button_text\": \"s_button_text_332\"}}, \"default_locale\": \"s_default_locale_330\", \"key\": \"s_key_336\", \"name\": \"s_name_337\", \"description\": \"s_description_338\", \"kind\": \"s_kind_339\", \"variables\": [\"s_variables_339\"], \"custom\": true, \"delivery_scope\": \"s_delivery_scope_340\"}], \"truncated\": true, \"capabilities\": {\"localization\": true, \"test_email\": true}}",
             List.of()),
         record(
             EmailTemplatePreview.class,
-            "{\"subject\": \"s_subject_359\", \"body\": \"s_body_360\", \"html\": \"s_html_361\", \"locale\": \"s_locale_362\"}",
+            "{\"subject\": \"s_subject_359\", \"preheader\": \"s_preheader_359\", \"body\": \"s_body_360\", \"html\": \"s_html_361\", \"locale\": \"s_locale_362\"}",
             List.of()),
         record(
             Entitlements.class,
@@ -1138,23 +1138,19 @@ class ModelsTest {
                     .locale("s_locale_363")
                     .draft(
                         new EmailTemplateContent(
-                            "s_subject_364",
-                            "s_body_365",
-                            new EmailTemplateOptions(
-                                "s_preheader_366",
-                                "s_body_html_367",
-                                "s_default_locale_368",
-                                true,
-                                "s_alignment_369",
-                                Map.of(
-                                    "k",
-                                    new EmailLocalizedContent(
-                                        "s_subject_370",
-                                        "s_body_371",
-                                        "s_preheader_372",
-                                        "s_body_html_373")))))
+                            new EmailLocalizedContent(
+                                "s_subject_364",
+                                "s_preheader_364",
+                                "s_heading_364",
+                                "s_message_364",
+                                "s_button_text_364"),
+                            Map.of(
+                                "hi",
+                                new EmailLocalizedContent(
+                                    "s_subject_365", null, "s_heading_365", "s_message_365", null)),
+                            "hi"))
                     .build(),
-            "{\"vars\": {\"k\": \"v\"}, \"locale\": \"s_locale_363\", \"draft\": {\"subject\": \"s_subject_364\", \"body\": \"s_body_365\", \"options\": {\"preheader\": \"s_preheader_366\", \"body_html\": \"s_body_html_367\", \"default_locale\": \"s_default_locale_368\", \"show_logo\": true, \"alignment\": \"s_alignment_369\", \"translations\": {\"k\": {\"subject\": \"s_subject_370\", \"body\": \"s_body_371\", \"preheader\": \"s_preheader_372\", \"body_html\": \"s_body_html_373\"}}}}}",
+            "{\"vars\": {\"k\": \"v\"}, \"locale\": \"s_locale_363\", \"draft\": {\"content\": {\"subject\": \"s_subject_364\", \"preheader\": \"s_preheader_364\", \"heading\": \"s_heading_364\", \"message\": \"s_message_364\", \"button_text\": \"s_button_text_364\"}, \"translations\": {\"hi\": {\"subject\": \"s_subject_365\", \"heading\": \"s_heading_365\", \"message\": \"s_message_365\"}}, \"default_locale\": \"hi\"}}",
             List.of()),
         params(
             "EmailTemplateTestParams",
@@ -1162,24 +1158,20 @@ class ModelsTest {
                 EmailTemplateTestParams.builder()
                     .draft(
                         new EmailTemplateContent(
-                            "s_subject_374",
-                            "s_body_375",
-                            new EmailTemplateOptions(
-                                "s_preheader_376",
-                                "s_body_html_377",
-                                "s_default_locale_378",
-                                true,
-                                "s_alignment_379",
-                                Map.of(
-                                    "k",
-                                    new EmailLocalizedContent(
-                                        "s_subject_380",
-                                        "s_body_381",
-                                        "s_preheader_382",
-                                        "s_body_html_383")))))
+                            new EmailLocalizedContent(
+                                "s_subject_374",
+                                "s_preheader_374",
+                                "s_heading_374",
+                                "s_message_374",
+                                "s_button_text_374"),
+                            Map.of(
+                                "hi",
+                                new EmailLocalizedContent(
+                                    "s_subject_375", null, "s_heading_375", "s_message_375", null)),
+                            "hi"))
                     .locale("s_locale_384")
                     .build(),
-            "{\"draft\": {\"subject\": \"s_subject_374\", \"body\": \"s_body_375\", \"options\": {\"preheader\": \"s_preheader_376\", \"body_html\": \"s_body_html_377\", \"default_locale\": \"s_default_locale_378\", \"show_logo\": true, \"alignment\": \"s_alignment_379\", \"translations\": {\"k\": {\"subject\": \"s_subject_380\", \"body\": \"s_body_381\", \"preheader\": \"s_preheader_382\", \"body_html\": \"s_body_html_383\"}}}}, \"locale\": \"s_locale_384\"}",
+            "{\"draft\": {\"content\": {\"subject\": \"s_subject_374\", \"preheader\": \"s_preheader_374\", \"heading\": \"s_heading_374\", \"message\": \"s_message_374\", \"button_text\": \"s_button_text_374\"}, \"translations\": {\"hi\": {\"subject\": \"s_subject_375\", \"heading\": \"s_heading_375\", \"message\": \"s_message_375\"}}, \"default_locale\": \"hi\"}, \"locale\": \"s_locale_384\"}",
             List.of()),
         params(
             "ErasureCreateParams",

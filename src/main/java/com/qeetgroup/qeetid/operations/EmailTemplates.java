@@ -1,6 +1,5 @@
 package com.qeetgroup.qeetid.operations;
 
-import com.qeetgroup.qeetid.ListResult;
 import com.qeetgroup.qeetid.RequestOptions;
 import com.qeetgroup.qeetid.internal.ApiRequest;
 import com.qeetgroup.qeetid.internal.Paths;
@@ -25,12 +24,12 @@ public final class EmailTemplates {
   }
 
   /**
-   * Lists the email templates.
+   * Lists the email templates, with what the server supports for them.
    *
    * @param organizationId the organization's id
    * @return the list
    */
-  public ListResult<EmailTemplate> list(String organizationId) {
+  public EmailTemplateList list(String organizationId) {
     return list(organizationId, RequestOptions.none());
   }
 
@@ -41,12 +40,12 @@ public final class EmailTemplates {
    * @param options per-call settings
    * @return the list
    */
-  public ListResult<EmailTemplate> list(String organizationId, RequestOptions options) {
-    return http.list(
+  public EmailTemplateList list(String organizationId, RequestOptions options) {
+    return http.execute(
         ApiRequest.get(
             Paths.of("/v1/organizations/{organizationId}/email-templates", organizationId)),
-        EmailTemplate.class,
-        options);
+        options,
+        EmailTemplateList.class);
   }
 
   /**
@@ -78,11 +77,11 @@ public final class EmailTemplates {
   }
 
   /**
-   * Saves the organization's override of a template.
+   * Saves the organization's version of a template: its words, translations and default language.
    *
    * @param organizationId the organization's id
    * @param key the template's key
-   * @param content the content
+   * @param content the template's words
    * @return the email template
    */
   public EmailTemplate update(String organizationId, String key, EmailTemplateContent content) {

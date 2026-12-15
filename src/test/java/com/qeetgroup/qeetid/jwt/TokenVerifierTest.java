@@ -610,6 +610,83 @@ class TokenVerifierTest {
     }
   }
 
+  private TokenVerifier discoveredPqVerifier() {
+    DiscoveryDocument document = discover(server.url() + "/.well-known/jwks-pq.json");
+    return TokenVerifier.builder()
+        .discovery(document)
+        .postQuantum()
+        .audience(AUDIENCE)
+        .clock(clock)
+        .build();
+  }
+
+  private List<String> paths() {
+    return server.requests().stream().map(MockServer.Recorded::path).toList();
+  }
+
+  @Test
+  void aPqKeySetAnswering404MeansPostQuantumIsOff() {
+    TokenVerifier verifier = discoveredPqVerifier();
+    server.enqueue(404, "{}");
+    serveKeys(key1);
+    verifier.verify(Jwts.token(key1, Map.of(), claims()));
+    assertEquals(
+        List.of(
+            "/.well-known/openid-configuration",
+            "/.well-known/jwks-pq.json",
+            "/.well-known/jwks.json"),
+        paths());
+    TokenVerificationException refused =
+        assertThrows(
+            TokenVerificationException.class,
+            () -> verifier.verify(Jwts.fakeToken("pq65", "ML-DSA-65", claims())));
+    assertEquals(Reason.UNSUPPORTED_ALGORITHM, refused.reason());
+    assertTrue(refused.getMessage().contains("post-quantum tokens off"), refused.getMessage());
+    assertEquals(3, server.requests().size(), "within the cooldown nothing is fetched");
+
+    clock.advance(Duration.ofSeconds(31));
+    server.enqueue(404, "{}");
+    serveKeys(key1);
+    assertEquals(
+        Reason.UNSUPPORTED_ALGORITHM,
+        refusal(verifier, Jwts.fakeToken("pq65", "ML-DSA-65", claimsNow())));
+    assertEquals(5, server.requests().size(), "an unknown kid looks once more, then is refused");
+    verifier.verify(Jwts.token(key1, Map.of(), claimsNow()));
+  }
+
+  @Test
+  void postQuantumTurnedBackOnIsPickedUp() {
+    assumeMlDsa();
+    TokenVerifier verifier = discoveredPqVerifier();
+    server.enqueue(404, "{}");
+    serveKeys(key1);
+    verifier.verify(Jwts.token(key1, Map.of(), claims()));
+    clock.advance(Duration.ofSeconds(31));
+    Jwts.PqKey pq65 = Jwts.pqKey("pq65", "ML-DSA-65");
+    serve(List.of(Jwts.jwk(key1), Jwts.jwk(pq65)));
+    verifier.verify(Jwts.token(pq65, Map.of(), claimsNow()));
+    assertEquals("/.well-known/jwks-pq.json", server.lastRequest().path());
+  }
+
+  @Test
+  void anyOtherPqKeySetFailureStillFailsClosed() {
+    TokenVerifier verifier = discoveredPqVerifier();
+    server.enqueue(503, "{}");
+    assertEquals(Reason.JWKS_UNAVAILABLE, refusal(verifier, Jwts.token(key1, Map.of(), claims())));
+    assertEquals(2, server.requests().size(), "a 5xx doesn't fall back to jwks_uri");
+
+    clock.advance(Duration.ofSeconds(31));
+    server.enqueue(404, "{}").enqueue(503, "{}");
+    assertEquals(Reason.JWKS_UNAVAILABLE, refusal(verifier, Jwts.token(key1, Map.of(), claims())));
+    assertEquals(4, server.requests().size());
+
+    server.enqueue(404, "{}");
+    assertEquals(
+        Reason.JWKS_UNAVAILABLE, refusal(pqVerifier(), Jwts.token(key1, Map.of(), claims())));
+    assertEquals(
+        5, server.requests().size(), "a key set given by hand has nothing to fall back to");
+  }
+
   @Test
   void anExplicitJwksUriReplacesTheDiscoveredKeySets() {
     DiscoveryDocument document = discover(server.url() + "/.well-known/jwks-pq.json");

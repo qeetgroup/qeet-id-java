@@ -98,6 +98,7 @@ public final class TokenVerifier {
   private final String issuer;
   private final List<String> audiences;
   private final URI jwksUri;
+  private final @Nullable URI classicJwksUri;
   private final boolean postQuantum;
   private final Duration clockSkew;
   private final HttpClient httpClient;
@@ -109,14 +110,18 @@ public final class TokenVerifier {
   /** Kids of published ML-DSA keys this runtime can't use, and their algorithm. */
   private volatile Map<String, String> unsupported = Map.of();
 
+  /** Whether the post-quantum key set last answered 404: the issuer has post-quantum tokens off. */
+  private volatile boolean postQuantumOff;
+
   private volatile @Nullable Instant fetchedAt;
   private volatile Duration ttl = CACHE_TTL;
   private volatile @Nullable Instant lastAttempt;
 
-  private TokenVerifier(Builder builder, String issuer, URI jwksUri) {
+  private TokenVerifier(Builder builder, String issuer, URI jwksUri, @Nullable URI classicJwksUri) {
     this.issuer = issuer;
     this.audiences = List.copyOf(builder.audiences);
     this.jwksUri = jwksUri;
+    this.classicJwksUri = classicJwksUri;
     this.postQuantum = builder.postQuantum;
     this.clockSkew = builder.clockSkew;
     HttpClient client = builder.httpClient;
@@ -205,7 +210,7 @@ public final class TokenVerifier {
       throw new TokenVerificationException(
           Reason.UNKNOWN_KEY, "The token names no signing key (kid).");
     }
-    VerificationKey key = key(kid.asText());
+    VerificationKey key = key(kid.asText(), alg);
     if (!key.alg().equals(alg)) {
       throw new TokenVerificationException(
           Reason.UNSUPPORTED_ALGORITHM, "The token isn't signed with its key's algorithm.");
@@ -288,7 +293,7 @@ public final class TokenVerifier {
     return false;
   }
 
-  private VerificationKey key(String kid) {
+  private VerificationKey key(String kid, String alg) {
     Instant fetched = fetchedAt;
     if ((fetched == null || !clock.instant().isBefore(fetched.plus(ttl))) && !coolingDown()) {
       refresh(true);
@@ -310,6 +315,10 @@ public final class TokenVerifier {
             "This Java runtime can't verify "
                 + unusable
                 + " (JDK 24 or later can, or a provider such as Bouncy Castle).");
+      }
+      if (postQuantumOff && MLDSA_SPKI_PREFIX.containsKey(alg)) {
+        throw new TokenVerificationException(
+            Reason.UNSUPPORTED_ALGORITHM, "The issuer has post-quantum tokens off.");
       }
       throw new TokenVerificationException(
           Reason.UNKNOWN_KEY, "The token's signing key is not among the issuer's keys.");
@@ -357,15 +366,15 @@ public final class TokenVerifier {
     lastAttempt = clock.instant();
     JsonNode document;
     Duration maxAge;
+    boolean off = false;
     try {
-      HttpRequest request =
-          HttpRequest.newBuilder(jwksUri)
-              .timeout(JWKS_TIMEOUT)
-              .header("Accept", "application/json")
-              .GET()
-              .build();
-      HttpResponse<byte[]> response =
-          httpClient.send(request, HttpResponse.BodyHandlers.ofByteArray());
+      HttpResponse<byte[]> response = fetch(jwksUri);
+      URI classic = classicJwksUri;
+      if (response.statusCode() == 404 && classic != null) {
+        // The issuer has post-quantum tokens off: its other keys are in jwks_uri.
+        response = fetch(classic);
+        off = true;
+      }
       if (response.statusCode() != 200) {
         throw new IOException("HTTP " + response.statusCode());
       }
@@ -421,8 +430,19 @@ public final class TokenVerifier {
     }
     keys = Map.copyOf(loaded);
     unsupported = Map.copyOf(unusable);
+    postQuantumOff = off;
     ttl = maxAge;
     fetchedAt = clock.instant();
+  }
+
+  private HttpResponse<byte[]> fetch(URI uri) throws IOException, InterruptedException {
+    HttpRequest request =
+        HttpRequest.newBuilder(uri)
+            .timeout(JWKS_TIMEOUT)
+            .header("Accept", "application/json")
+            .GET()
+            .build();
+    return httpClient.send(request, HttpResponse.BodyHandlers.ofByteArray());
   }
 
   /** How long a key set may be cached: its {@code max-age} held to 30 s–1 h, else five minutes. */
@@ -615,10 +635,11 @@ public final class TokenVerifier {
 
     /**
      * Verifies the tokens of applications signed with ML-DSA-65 or ML-DSA-87 (FIPS 204, RFC 9964)
-     * too, with the keys at the discovery document's {@code pq_jwks_uri}. Where the server has no
-     * post-quantum keys, its document has no {@code pq_jwks_uri}, and ES256 tokens verify as
-     * before. ML-DSA needs JDK 24 or later, or a registered provider such as Bouncy Castle;
-     * elsewhere an ML-DSA token is refused with {@code UNSUPPORTED_ALGORITHM}.
+     * too, with the keys at the discovery document's {@code pq_jwks_uri}. Where the server has
+     * post-quantum tokens off, its document has no {@code pq_jwks_uri}, or that key set answers
+     * 404, and ES256 tokens verify from {@code jwks_uri} as before. ML-DSA needs JDK 24 or later,
+     * or a registered provider such as Bouncy Castle; elsewhere an ML-DSA token is refused with
+     * {@code UNSUPPORTED_ALGORITHM}.
      *
      * @return this builder
      */
@@ -689,9 +710,9 @@ public final class TokenVerifier {
             "A token verifier needs the JWKS URI, or a discovery document.");
       }
       if (postQuantum && pq != null) {
-        uri = pqUri(pq, uri);
+        return new TokenVerifier(this, iss, pqUri(pq, uri), uri);
       }
-      return new TokenVerifier(this, iss, uri);
+      return new TokenVerifier(this, iss, uri, null);
     }
 
     /** The post-quantum key set, which must be an https URL on the same origin as the other. */

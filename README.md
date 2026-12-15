@@ -364,8 +364,8 @@ is briefly unreachable, until they are an hour old.
 An application can have its tokens signed with ML-DSA-65 or ML-DSA-87 (FIPS 204, RFC 9964) instead of ES256. Their
 keys are published apart, at the discovery document's `pq_jwks_uri`. Add `.postQuantum()` to read that key set; the
 verifier then accepts ES256 and ML-DSA tokens alike, each key only in its own algorithm. Where the server has
-post-quantum tokens off, its discovery document has no `pq_jwks_uri`, and the verifier reads `jwks_uri` and verifies
-ES256 as before. A `pq_jwks_uri` on another origin than `jwks_uri` is refused. ML-DSA needs JDK 24 or later at run time
+post-quantum tokens off, its discovery document has no `pq_jwks_uri`, or that key set answers 404: the verifier then
+reads `jwks_uri`, verifies ES256 as before, and refuses ML-DSA tokens with `UNSUPPORTED_ALGORITHM`. A `pq_jwks_uri` on another origin than `jwks_uri` is refused. ML-DSA needs JDK 24 or later at run time
 (the library still targets Java 17); on Java 17 to 23, register a provider that has it, such as Bouncy Castle
 (`Security.addProvider(new BouncyCastleProvider())`). Without one, an ML-DSA token is refused with
 `UNSUPPORTED_ALGORITHM`. ML-DSA tokens are about 4.4 KB (ML-DSA-65) or 6.2 KB (ML-DSA-87).

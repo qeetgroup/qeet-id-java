@@ -11,8 +11,8 @@ All notable changes to the Qeet ID Java SDK are documented here. The format foll
 - **ML-DSA tokens (post-quantum).** With `TokenVerifier.Builder.postQuantum()`, the verifier reads the key set that
   also holds the ML-DSA keys (`pq_jwks_uri`, now `DiscoveryDocument.pqJwksUri()`) and accepts the tokens of
   applications signed with ML-DSA-65 or ML-DSA-87 (FIPS 204, RFC 9964). Each key verifies only its own algorithm.
-  Without a `pq_jwks_uri` (post-quantum off on the server) it keeps to `jwks_uri` and ES256; a `pq_jwks_uri` on
-  another origin is refused. Needs JDK 24 or later at run time, or a registered provider such as Bouncy Castle;
+  Without a `pq_jwks_uri`, or when that key set answers 404 (post-quantum off on the server), it keeps to `jwks_uri`
+  and ES256; any other failure of it fails closed, and a `pq_jwks_uri` on another origin is refused. Needs JDK 24 or later at run time, or a registered provider such as Bouncy Castle;
   elsewhere an ML-DSA token is refused with `UNSUPPORTED_ALGORITHM`.
 
 ### Changed

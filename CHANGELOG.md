@@ -30,6 +30,11 @@ All notable changes to the Qeet ID Java SDK are documented here. The format foll
   `verified`, `pendingApproval`, `approvedAt`, `approvedBy` and `lastUsedAt`.
 - **Sign-in by phone.** `authPolicies().getPhoneSignIn` and `authPolicies().updatePhoneSignIn` read and replace an
   organization's sign-in by SMS or WhatsApp (`PhoneSignInSettings`); second-factor types include `"whatsapp"`.
+- Dormant-admin and grant-spike alerts: `AuditAnomalies.getPrivilegeAlertSettings` and
+  `updatePrivilegeAlertSettings` (`PrivilegeAlertSettings`, `PrivilegeAlertSettingsUpdateParams`), and
+  `AuditAnomalies.suspend`, which suspends the account an anomaly is about and resolves it (`AnomalySuspension`).
+  `AuditAnomaly` gains `details` and `resolution` (its record constructor takes two more components), and the
+  reasons `dormant_admin`, `admin_reactivated` and `grant_spike`.
 
 ## [0.2.0] — 2026-12-17
 

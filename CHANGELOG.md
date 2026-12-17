@@ -28,6 +28,8 @@ All notable changes to the Qeet ID Java SDK are documented here. The format foll
 - **Self-registered applications:** `Applications.approve`, `getSelfRegistrationPolicy` and `setSelfRegistrationPolicy`
   (`SelfRegistrationPolicy`, `SelfRegistrationPolicyParams`); `Application` gains `registration`, `externalClientId`,
   `verified`, `pendingApproval`, `approvedAt`, `approvedBy` and `lastUsedAt`.
+- **Sign-in by phone.** `authPolicies().getPhoneSignIn` and `authPolicies().updatePhoneSignIn` read and replace an
+  organization's sign-in by SMS or WhatsApp (`PhoneSignInSettings`); second-factor types include `"whatsapp"`.
 
 ## [0.2.0] — 2026-12-17
 

@@ -101,4 +101,61 @@ public final class AuthPolicies {
         options,
         AuthPolicyUsage.class);
   }
+
+  /**
+   * The organization's sign-in by phone: on or off, its channels and countries.
+   *
+   * @param organizationId the organization's id
+   * @return the phone sign-in settings
+   */
+  public PhoneSignInSettings getPhoneSignIn(String organizationId) {
+    return getPhoneSignIn(organizationId, RequestOptions.none());
+  }
+
+  /**
+   * The organization's sign-in by phone. With per-call settings: see {@link
+   * #getPhoneSignIn(String)}.
+   *
+   * @param organizationId the organization's id
+   * @param options per-call settings
+   * @return the phone sign-in settings
+   */
+  public PhoneSignInSettings getPhoneSignIn(String organizationId, RequestOptions options) {
+    return http.execute(
+        ApiRequest.get(
+            Paths.of("/v1/organizations/{organizationId}/phone-sign-in", organizationId)),
+        options,
+        PhoneSignInSettings.class);
+  }
+
+  /**
+   * Replaces the phone sign-in settings. Switching it on needs a plan with phone sign-in.
+   *
+   * @param organizationId the organization's id
+   * @param settings the settings
+   * @return the phone sign-in settings
+   */
+  public PhoneSignInSettings updatePhoneSignIn(
+      String organizationId, PhoneSignInSettings settings) {
+    return updatePhoneSignIn(organizationId, settings, RequestOptions.none());
+  }
+
+  /**
+   * Replaces the phone sign-in settings. With per-call settings: see {@link
+   * #updatePhoneSignIn(String, PhoneSignInSettings)}.
+   *
+   * @param organizationId the organization's id
+   * @param settings the settings
+   * @param options per-call settings
+   * @return the phone sign-in settings
+   */
+  public PhoneSignInSettings updatePhoneSignIn(
+      String organizationId, PhoneSignInSettings settings, RequestOptions options) {
+    return http.execute(
+        ApiRequest.of(
+                "PUT", Paths.of("/v1/organizations/{organizationId}/phone-sign-in", organizationId))
+            .json(settings),
+        options,
+        PhoneSignInSettings.class);
+  }
 }

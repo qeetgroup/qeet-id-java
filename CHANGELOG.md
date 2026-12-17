@@ -6,6 +6,90 @@ All notable changes to the Qeet ID Java SDK are documented here. The format foll
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-12-17
+
+Follows the API's rename of tenant to organization, and its single OAuth token endpoint. The API accepts no old names
+alongside the new ones, so 0.1.0 can't call it: upgrade, then rename in your code as below.
+
+### Changed (breaking)
+
+- **Email templates follow the API's new template shape.** The server's email templates take a template's words as
+  `content` (subject, preheader, heading, message, button text), with `translations` and `default_locale`, instead of
+  `subject` and `body`, so `emailTemplates().update(…)`, `preview(…)` and `sendTest(…)` failed against it.
+  `EmailTemplateContent` is now `(content, translations, defaultLocale)`, `EmailLocalizedContent` is
+  `(subject, preheader, heading, message, buttonText)`, `EmailTemplate` gains `content()`, `translations()`,
+  `defaultLocale()` and `kind()` in place of `subject()`, `body()` and `options()`, `EmailTemplatePreview` gains
+  `preheader()`, `emailTemplates().list(…)` returns an `EmailTemplateList` with the server's `capabilities()`, and
+  `EmailTemplateOptions` is gone. To update your code, replace
+  `new EmailTemplateContent(subject, body, options)` with
+  `new EmailTemplateContent(new EmailLocalizedContent(subject, preheader, heading, message, buttonText))`.
+- **Organization, not tenant, everywhere.** `qeetId.tenants()` is `qeetId.organizations()`, and the classes `Tenants`,
+  `Tenant`, `TenantUpdateParams`, `TenantDeletion`, `TenantBranding` and `TenantRateLimits` are `Organizations`,
+  `Organization`, `OrganizationUpdateParams`, `OrganizationDeletion`, `OrganizationBranding` and
+  `OrganizationRateLimits`. Every path under `/v1/tenants/{id}/…` is `/v1/organizations/{id}/…`, and
+  `/v1/users/{id}/tenants/{id}/…` is `/v1/users/{id}/organizations/{id}/…`. Every `tenantId` parameter, builder method
+  and record component is `organizationId` (`organization_id` on the wire); `User.homeTenantName` is
+  `homeOrganizationName`; the rate limits' `tenant` bucket is `organization` (`RateLimitsUpdateParams.Builder.organization`).
+  A decision's `decidedBy().model()` and an email template's `deliveryScope()` say `organization`.
+- **Access tokens and introspection:** `AccessTokenClaims.organizationId()` and `Introspection.organizationId()` read the
+  `organization_id` claim, in place of `tenantId()` and `tenant_id`.
+- **Webhooks:** `WebhookEvent.organizationId()` replaces `tenantId()`, and the verifier requires `organization_id` in the
+  event. `WebhookEventTypes.TENANT_SUSPENDED`, `TENANT_REACTIVATED` and `TENANT_DELETED` are `ORGANIZATION_SUSPENDED`,
+  `ORGANIZATION_REACTIVATED` and `ORGANIZATION_DELETED` (`organization.suspended`, …).
+- **One token endpoint.** The authorization-code, refresh, token-exchange, device and CIBA grants post to
+  `POST /v1/oauth/token`, with `grant_type` choosing the grant; `/v1/oauth/token-code` is gone.
+- **Agent tokens** (`agents().createToken`) are the client-credentials grant at `POST /v1/oauth/token`, with the agent's
+  id as `client_id` and its secret as `client_secret`, in place of a JSON body to `/v1/agents/token`. A refusal is an
+  `OAuthException` (`invalid_client`, or `unauthorized_client` for an agent that isn't active); like every grant, it is
+  never retried. `AgentToken` gains `expiresAt`.
+- `OrganizationUpdateParams` has `logoUrl` and no longer `plan`, which the API refuses there; `Organization` gains
+  `logoUrl`, and its plan may be `starter`.
+- `GroupCreateParams` no longer has `organizationId`: the API takes a new group's organization from the credential and
+  documents no such field.
+- Every request body field, query parameter and enum value the SDK sends or expects was compared with the API documents,
+  and these follow them:
+  - `UserListParams.mfa` takes `"on"` or `"off"`: a boolean was sent as `true`/`false`, which the API refuses with 400.
+    It also takes the API's newer filters `adminsWithoutMfa`, `inGroup`, `ids` and `emails` (sent as repeated `id` and
+    `email`), `includeDeleted`, `sort` (`created`, `name`, `last_seen`) and `order` (`asc`, `desc`).
+  - `User` gains `deletedAt`, and its status may be `deleted`, on a member listed with `includeDeleted`.
+  - `AuditAnomalies.updateSettings` takes `AuditAnomalySettingsUpdateParams`, with `enabled`, `scoreThreshold` and
+    `minBaselineEvents` all required (an update replaces all three); `AuditAnomalySettings` gains `organizationId`.
+  - `SecurityPolicyUpdateParams` drops `passwordMinLength` and `passwordComplexity`, which the API retired and ignores,
+    and `mfaEnforcedSince`, which is read-only; `SecurityPolicy` drops the two password fields.
+  - `BotActivity`'s verdicts are `items()`, as the API sends them, not `recent()`.
+  - `IpRuleList` gains `truncated`.
+  - `SamlConnectionUpdateParams` takes `allowIdpInitiated`, and `SamlServiceProviderCreateParams` and
+    `SamlServiceProviderUpdateParams` take `status`.
+  - Enum values the API added (`audit.chain_checkpoint_gone`, `audit.chain_checkpoint_unsigned`, an export's
+    `expired`) are documented, and `ip.enforcement_disabled` is no longer listed for `IpRuleCheck.Rules`, which never
+    answers it.
+
+### Added
+
+- **ML-DSA tokens (post-quantum).** With `TokenVerifier.Builder.postQuantum()`, the verifier reads the key set that
+  also holds the ML-DSA keys (`pq_jwks_uri`, now `DiscoveryDocument.pqJwksUri()`) and accepts the tokens of
+  applications signed with ML-DSA-65 or ML-DSA-87 (FIPS 204, RFC 9964). Each key verifies only its own algorithm.
+  Without a `pq_jwks_uri`, or when that key set answers 404 (post-quantum off on the server), it keeps to `jwks_uri`
+  and ES256; any other failure of it fails closed, and a `pq_jwks_uri` on another origin is refused. Needs JDK 24 or
+  later at run time, or a registered provider such as Bouncy Castle; elsewhere an ML-DSA token is refused with
+  `UNSUPPORTED_ALGORITHM`.
+- **RS256 tokens.** `TokenVerifier` also verifies RS256, for a server whose signing key is RSA: an RSA key of 2048 bits
+  or more, held to RS256 alone.
+- **Encryption keys.** `qeetId.encryptionKeys().get(organizationId)` reads what protects the organization's stored
+  secrets: the data key's strength, custody and rotation, and how long backups are kept.
+- `SigningKey` gains `activatesAt()`, when a candidate starts signing, and `retiredReason()`, `"compromised"` for a key
+  withdrawn at once.
+
+### Changed
+
+- `TokenVerifier` caches the keys for the key set's `Cache-Control: max-age`, held between 30 seconds and an hour
+  (`no-store` and `no-cache` count as 0; still five minutes without one), and stops using keys held through an outage
+  once they are an hour old.
+- The webhook fixtures were captured again from the server's own delivery and request signing code, with
+  `organization_id` in every event.
+- Javadoc and documents spell organization as the API does, and name the server's documents `identity.yaml` and
+  `access.yaml` (formerly `management.yaml` and `auth.yaml`).
+
 ## [0.1.0] — 2026-11-05
 
 ### Added
@@ -35,5 +119,6 @@ All notable changes to the Qeet ID Java SDK are documented here. The format foll
   signing keys.
 - A named module, `com.qeetgroup.qeetid`, with JSpecify nullness annotations throughout.
 
-[Unreleased]: https://github.com/qeetgroup/qeet-id-java/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/qeetgroup/qeet-id-java/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/qeetgroup/qeet-id-java/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/qeetgroup/qeet-id-java/releases/tag/v0.1.0

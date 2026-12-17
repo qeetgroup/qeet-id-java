@@ -2,7 +2,7 @@
 
 # ☕ Qeet ID for Java
 
-**The server-side SDK for Qeet ID: manage an organisation's people and access, verify webhooks and access tokens, and run OAuth flows from the JVM.**
+**The server-side SDK for Qeet ID: manage an organization's people and access, verify webhooks and access tokens, and run OAuth flows from the JVM.**
 
 [![Java](https://img.shields.io/badge/Java-17%20%C2%B7%2021%20%C2%B7%2025-ED8B00?logo=openjdk&logoColor=white)](#-install)
 [![Jackson](https://img.shields.io/badge/runtime%20dependency-Jackson%202-2EA043)](#-install)
@@ -26,7 +26,7 @@
 | 🔁 **Safe retries** | Exponential backoff with jitter and `Retry-After`, only for requests that can't act twice. Idempotency keys sent automatically on the nine creates the API makes idempotent |
 | 📄 **Pagination** | Iterate or stream a paged list and every item arrives, page by page; whole lists say when they were `truncated` |
 | 🪝 **Webhooks** | Timestamped HMAC-SHA256 verification in constant time, two secrets during a rotation, a five-minute replay window, typed events |
-| 🔑 **Access tokens** | Local ES256 verification against the issuer's signing keys with the JDK's own cryptography, a required issuer and audience, and a cached, rate-limited key set |
+| 🔑 **Access tokens** | Local ES256 and RS256 verification against the issuer's signing keys with the JDK's own cryptography, a required issuer and audience, and a cached, rate-limited key set; ML-DSA-65/87 (post-quantum) with `postQuantum()` |
 | 🤝 **OAuth** | Client credentials (cached by the client for you), authorization code, refresh, token exchange, device and CIBA grants, introspection, revocation, a token guard |
 | 🪶 **Lean** | `java.net.http` for HTTP, `System.Logger` for logs, the JDK for crypto: Jackson is the one runtime dependency, and stays out of the API |
 
@@ -117,18 +117,18 @@ import com.qeetgroup.qeetid.identity.User;
 import com.qeetgroup.qeetid.identity.UserCreateParams;
 
 QeetID qeetId = QeetID.builder().apiKey(System.getenv("QEET_ID_API_KEY")).build();
-String tenantId = System.getenv("QEET_ID_TENANT_ID");
+String organizationId = System.getenv("QEET_ID_ORGANIZATION_ID");
 
 User user = qeetId.users().create(UserCreateParams.builder()
-    .tenantId(tenantId)
+    .organizationId(organizationId)
     .email("meera@brightleaffoods.in")
     .displayName("Meera Iyer")
     .build());
 
-qeetId.roles().assign(tenantId, user.id(), financeRoleId);
+qeetId.roles().assign(organizationId, user.id(), financeRoleId);
 
 boolean allowed = qeetId.permissions().check(PermissionCheckParams.builder()
-    .userId(user.id()).tenantId(tenantId).permission("invoice.approve").build());
+    .userId(user.id()).organizationId(organizationId).permission("invoice.approve").build());
 ```
 
 Build one client per process and share it: it is immutable, safe for concurrent use, and reuses connections.
@@ -174,25 +174,30 @@ fields, camel-cased (`displayName()`, `createdAt()` as an `Instant`); parameters
 
 | Area | Accessors |
 |:--|:--|
-| 👥 **Identity** | `tenants()` (the organisation) · `domains()` · `users()` · `groups()` · `invitations()` · `branding()` |
+| 👥 **Identity** | `organizations()` (the organization) · `domains()` · `users()` · `groups()` · `invitations()` · `branding()` |
 | 🛡️ **Access** | `roles()` · `permissions()` · `relationships()` (ReBAC tuples) · `decisions()` (OpenID AuthZEN) · `authPolicies()` · `securityPolicies()` · `ipRules()` · `threatDetection()` (bots, risk, anomalies) |
 | 🌐 **Federation** | `oauth()` · `applications()` (OAuth/OpenID clients and RFC 8707 resources) · `servicePrincipals()` · `samlConnections()` · `samlServiceProviders()` · `ldapConnections()` · `scim()` · `socialProviders()` · `adminPortalLinks()` |
 | 🛠️ **Developer** | `apiKeys()` · `agents()` · `verifiableCredentials()` · `authHooks()` · `webhooks()` · `secrets()` · `tokenVault()` |
-| 📊 **Operations** | `auditLogs()` · `analytics()` · `billing()` · `gdpr()` · `emailTemplates()` · `retention()` · `logSinks()` · `rateLimits()` |
+| 📊 **Operations** | `auditLogs()` · `analytics()` · `billing()` · `gdpr()` · `emailTemplates()` · `retention()` · `logSinks()` · `rateLimits()` · `encryptionKeys()` |
 
 ```java
-Page<AuditLogEntry> page = qeetId.auditLogs().list(tenantId, AuditLogListParams.builder()
+Page<AuditLogEntry> page = qeetId.auditLogs().list(organizationId, AuditLogListParams.builder()
     .action("user.deleted").from("2026-11-01T00:00:00Z").build());
 
-qeetId.webhooks().update(tenantId, webhookId, WebhookUpdateParams.builder()
+qeetId.webhooks().update(organizationId, webhookId, WebhookUpdateParams.builder()
     .events(List.of("user.created", "user.deleted")).build());
 
-WebhookSecret rotated = qeetId.webhooks().rotateSecret(tenantId, webhookId);
+WebhookSecret rotated = qeetId.webhooks().rotateSecret(organizationId, webhookId);
 
-ListResult<Secret> secrets = qeetId.secrets().list(tenantId);   // secrets.truncated() when capped
+ListResult<Secret> secrets = qeetId.secrets().list(organizationId);   // secrets.truncated() when capped
 
 // On an update, null is sent as an explicit null, which clears the field.
 qeetId.users().update(userId, UserUpdateParams.builder().phone(null).build());
+
+// An email template's words: subject, preview text, heading, message and button; Qeet ID adds the rest.
+qeetId.emailTemplates().update(organizationId, "password_reset", new EmailTemplateContent(
+    new EmailLocalizedContent("Reset your password", null, "Reset your password",
+        "Use the button below to choose a new password.", "Choose a new password")));
 ```
 
 The SDK covers the calls an API key may make. A person's own account (their sessions, factors, passkeys, email changes)
@@ -229,7 +234,7 @@ try {
 } catch (ValidationException e) {
   e.fields().forEach(f -> log.warn("{} {}: {}", f.field(), f.code(), f.message()));
 } catch (ConflictException e) {
-  if (!e.code().equals("user.domain_managed_elsewhere")) throw e;   // another organisation manages that domain
+  if (!e.code().equals("user.domain_managed_elsewhere")) throw e;   // another organization manages that domain
 } catch (RateLimitException e) {
   log.info("retry in {}, request {}", e.retryAfter(), e.requestId());
 }
@@ -292,7 +297,7 @@ Other lists come whole as a `ListResult`: `data()` and `truncated()`, which is `
 Each delivery is a signed POST whose body is an event:
 
 ```json
-{ "id": "…", "type": "user.created", "tenant_id": "…", "occurred_at": "2026-11-05T09:30:00Z", "data": { … } }
+{ "id": "…", "type": "user.created", "organization_id": "…", "occurred_at": "2026-11-05T09:30:00Z", "data": { … } }
 ```
 
 `WebhookVerifier` checks `X-Qeet-Signature` (`sha256=` and the HMAC-SHA256 of `X-Qeet-Timestamp`, `.` and the raw body)
@@ -352,13 +357,26 @@ TokenVerifier verifier = TokenVerifier.builder()
     .build();
 
 AccessTokenClaims claims = verifier.verify(bearerToken);      // throws TokenVerificationException
-claims.subject(); claims.tenantId(); claims.hasScope("invoices:read");
+claims.subject(); claims.organizationId(); claims.hasScope("invoices:read");
 ```
 
 Or configure it directly with `.issuer(…)` and `.jwksUri(…)`. Both the issuer and an audience are required. The verifier
-accepts ES256 only, needs a known `kid`, checks `iss`, `aud`, `exp`, `nbf` and `iat` with 30 seconds of clock skew
-(`clockSkew`), caches the keys for five minutes, refetches them for an unknown `kid` at most every 30 seconds, and keeps
-using the keys it has if the issuer is briefly unreachable.
+accepts ES256 and RS256 (RSA keys of 2048 bits or more), each key only in its own algorithm, needs a known `kid`, checks
+`iss`, `aud`, `exp`, `nbf` and `iat` with 30 seconds of clock skew (`clockSkew`), caches the keys for the key set's
+`Cache-Control: max-age`, held between 30 seconds and an hour (five minutes without one), refetches them for an unknown
+`kid` at most every 30 seconds, and keeps using the keys it has if the issuer is briefly unreachable, until they are an
+hour old. So it follows the issuer's key rotation by itself: a new key is published a week before it signs, and a
+withdrawn one stops verifying within the hour.
+
+An application can have its tokens signed with ML-DSA-65 or ML-DSA-87 (FIPS 204, RFC 9964) instead of ES256. Their keys
+are published apart, at the discovery document's `pq_jwks_uri`. Add `.postQuantum()` to read that key set; the verifier
+then accepts ES256 and ML-DSA tokens alike, each key only in its own algorithm. Where the server has post-quantum tokens
+off, its discovery document has no `pq_jwks_uri`, or that key set answers 404: the verifier then reads `jwks_uri`,
+verifies ES256 as before, and refuses ML-DSA tokens with `UNSUPPORTED_ALGORITHM`. A `pq_jwks_uri` on another origin than
+`jwks_uri` is refused. ML-DSA needs JDK 24 or later at run time (the library still targets Java 17); on Java 17 to 23,
+register a provider that has it, such as Bouncy Castle (`Security.addProvider(new BouncyCastleProvider())`). Without
+one, an ML-DSA token is refused with `UNSUPPORTED_ALGORITHM`. ML-DSA tokens are about 4.4 KB (ML-DSA-65) or 6.2 KB
+(ML-DSA-87).
 
 **Spring Security**, as the resource server's `JwtDecoder`:
 
@@ -393,11 +411,14 @@ Introspection token = guard.verify(bearerToken, "files:read");   // Authenticati
 ## 🤝 OAuth
 
 ```java
-// Machine-to-machine: a service principal's token (POST /v1/oauth/token).
+// Every grant goes to the one token endpoint, POST /v1/oauth/token; grant_type chooses it.
+
+// Machine-to-machine: a service principal's or an AI agent's own token.
 ClientCredentialsToken token = qeetId.oauth().clientCredentialsGrant(clientId, clientSecret);
 token.accessToken(); token.expiresIn(); token.expiresAt();
+String agentToken = qeetId.agents().createToken(agentId, agentSecret).accessToken();   // the same grant, for an agent
 
-// The other grants (POST /v1/oauth/token-code).
+// The application grants.
 qeetId.oauth().authorizationCodeGrant(AuthorizationCodeGrantParams.builder()
     .clientId(clientId).clientSecret(clientSecret)
     .code(code).redirectUri(redirectUri).codeVerifier(codeVerifier).build());

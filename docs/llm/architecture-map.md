@@ -32,14 +32,14 @@ unless they start with `src/`, `docs/` or `.github/`.
 | --- | --- |
 | **Webhook verification** | `webhook/WebhookVerifier.java` |
 | Webhook events and catalogue | `webhook/WebhookEvent.java`, `webhook/WebhookEventTypes.java` |
-| **Access-token verification (JWKS, ES256)** | `jwt/TokenVerifier.java`, `jwt/AccessTokenClaims.java` |
+| **Access-token verification (JWKS, ES256, RS256, ML-DSA)** | `jwt/TokenVerifier.java`, `jwt/AccessTokenClaims.java` |
 | Discovery | `jwt/Discovery.java` |
 | OAuth grants, introspection, `TokenGuard` | `federation/OAuth.java`, `federation/TokenGuard.java` |
 
 ## Resources — one package per OpenAPI document
 
 ```text
-identity/     tenants · domains · users · groups · invitations · branding
+identity/     organizations · domains · users · groups · invitations · branding
 access/       roles · permissions · relationships · decisions · auth policies · security policies · IP rules · threat detection
 federation/   OAuth · applications · service principals · SAML · LDAP · SCIM · social providers · admin portal links
 developer/    API keys · agents · verifiable credentials · auth hooks · webhooks · secrets · token vault

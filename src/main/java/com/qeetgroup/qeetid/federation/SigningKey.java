@@ -15,6 +15,9 @@ import org.jspecify.annotations.Nullable;
  * @param retireAt the retire time
  * @param createdAt when it was created
  * @param activatedAt the activated time
+ * @param activatesAt when a candidate is due to start signing; null otherwise
+ * @param retiredReason {@code "compromised"} for a key an operator retired at once, which no longer
+ *     verifies and is in no key set; null otherwise
  */
 public record SigningKey(
     String kid,
@@ -23,4 +26,6 @@ public record SigningKey(
     String status,
     @JsonProperty("retire_at") @Nullable Instant retireAt,
     @JsonProperty("created_at") @Nullable Instant createdAt,
-    @JsonProperty("activated_at") @Nullable Instant activatedAt) {}
+    @JsonProperty("activated_at") @Nullable Instant activatedAt,
+    @JsonProperty("activates_at") @Nullable Instant activatesAt,
+    @JsonProperty("retired_reason") @Nullable String retiredReason) {}

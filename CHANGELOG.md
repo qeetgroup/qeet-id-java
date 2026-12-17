@@ -13,6 +13,13 @@ All notable changes to the Qeet ID Java SDK are documented here. The format foll
   organization. Creating, joining, resetting and deleting one refuse API keys, so they aren't wrapped.
 - **`test_organization`:** `AccessTokenClaims.testOrganization()` and `Introspection.testOrganization()`, true on a
   token issued in a test organization.
+- **Delegation chains (RFC 8693).** `AccessTokenClaims.delegationChain()` and `Introspection.delegationChain()` list the
+  actors (`DelegationActor`: `sub`, `actorType`, `agentId`) from the first to act for the person to the current one;
+  `delegated()` says whether anyone acts, and `Introspection.exchangeDepth()` how deep the token is.
+  `oauth().introspect(token, client, hint, true, options)` asks for `Introspection.delegation()`, the chain explained
+  hop by hop with each scope removed and why, a summary and trace lines.
+- **`applications().delegation()`:** `getPolicy` and `setPolicy` (`DelegationPolicyParams`, `MayAct`) for the
+  organization's ceilings, and `explain` for one delegated token by its jti.
 
 ## [0.2.0] — 2026-12-17
 

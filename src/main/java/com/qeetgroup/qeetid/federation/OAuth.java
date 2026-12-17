@@ -308,11 +308,30 @@ public final class OAuth {
    */
   public Introspection introspect(
       String token, OAuthClient client, @Nullable String tokenTypeHint, RequestOptions options) {
+    return introspect(token, client, tokenTypeHint, false, options);
+  }
+
+  /**
+   * RFC 7662 introspection that, with {@code explain}, adds the token's delegation chain explained
+   * hop by hop ({@link Introspection#delegation()}).
+   *
+   * @param token the token
+   * @param client the confidential application asking
+   * @param tokenTypeHint {@code access_token} or {@code refresh_token}, or null
+   * @param explain whether to explain the delegation chain
+   * @param options per-call settings
+   * @return the answer
+   */
+  public Introspection introspect(
+      String token,
+      OAuthClient client,
+      @Nullable String tokenTypeHint,
+      boolean explain,
+      RequestOptions options) {
+    Map<String, @Nullable String> form = tokenForm(token, client, tokenTypeHint);
+    form.put("explain", explain ? "true" : null);
     ApiRequest request =
-        ApiRequest.post("/oauth/introspect")
-            .form(tokenForm(token, client, tokenTypeHint))
-            .unauthenticated()
-            .retrySafe();
+        ApiRequest.post("/oauth/introspect").form(form).unauthenticated().retrySafe();
     JsonNode answer = http.tree(request, options);
     @SuppressWarnings("unchecked")
     Map<String, Object> claims = Json.mapper().convertValue(answer, LinkedHashMap.class);

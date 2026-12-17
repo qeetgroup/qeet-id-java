@@ -1,5 +1,7 @@
 package com.qeetgroup.qeetid.federation;
 
+import com.qeetgroup.qeetid.internal.Json;
+import com.qeetgroup.qeetid.jwt.DelegationActor;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collections;
@@ -176,7 +178,7 @@ public final class Introspection {
   }
 
   /**
-   * RFC 8693: the party acting for the subject.
+   * RFC 8693: the current party acting for the subject.
    *
    * @return the actor's subject, or null
    */
@@ -194,6 +196,46 @@ public final class Introspection {
    */
   public boolean testOrganization() {
     return Boolean.TRUE.equals(claims.get("test_organization"));
+  }
+
+  /**
+   * RFC 8693: the actors of a delegated token, from the first to act for the subject to the current
+   * one.
+   *
+   * @return the chain; empty when nobody acts
+   */
+  public List<DelegationActor> delegationChain() {
+    return DelegationActor.chainOf(claims.get("act"));
+  }
+
+  /**
+   * Whether a token exchange produced the token, so someone acts for its subject.
+   *
+   * @return whether it is delegated
+   */
+  public boolean delegated() {
+    return claims.get("act") != null || exchangeDepth() > 0;
+  }
+
+  /**
+   * How many token exchanges produced the token; 0 for none.
+   *
+   * @return the depth
+   */
+  public int exchangeDepth() {
+    return claims.get("exchange_depth") instanceof Number depth ? depth.intValue() : 0;
+  }
+
+  /**
+   * The delegation chain explained hop by hop, when introspection was asked to explain it.
+   *
+   * @return the explanation, or null
+   */
+  public @Nullable DelegationExplanation delegation() {
+    Object delegation = claims.get("delegation");
+    return delegation instanceof Map<?, ?>
+        ? Json.mapper().convertValue(delegation, DelegationExplanation.class)
+        : null;
   }
 
   @Override

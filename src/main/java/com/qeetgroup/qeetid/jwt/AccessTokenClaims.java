@@ -189,7 +189,7 @@ public final class AccessTokenClaims {
   }
 
   /**
-   * RFC 8693: the party acting for the subject, on a delegated token ({@code act.sub}).
+   * RFC 8693: the current party acting for the subject, on a delegated token ({@code act.sub}).
    *
    * @return the actor's subject, or null
    */
@@ -197,6 +197,25 @@ public final class AccessTokenClaims {
     return claims.get("act") instanceof Map<?, ?> act && act.get("sub") instanceof String sub
         ? sub
         : null;
+  }
+
+  /**
+   * RFC 8693: the actors of a delegated token, from the first to act for the subject to the current
+   * one ({@code act}, with {@code act.act} nested).
+   *
+   * @return the chain; empty when nobody acts
+   */
+  public List<DelegationActor> delegationChain() {
+    return DelegationActor.chainOf(claims.get("act"));
+  }
+
+  /**
+   * Whether a token exchange produced the token, so someone acts for its subject.
+   *
+   * @return whether it is delegated
+   */
+  public boolean delegated() {
+    return claims.get("act") != null || exchangeDepth() > 0;
   }
 
   /**

@@ -20,6 +20,14 @@ All notable changes to the Qeet ID Java SDK are documented here. The format foll
   hop by hop with each scope removed and why, a summary and trace lines.
 - **`applications().delegation()`:** `getPolicy` and `setPolicy` (`DelegationPolicyParams`, `MayAct`) for the
   organization's ceilings, and `explain` for one delegated token by its jti.
+- **MCP servers:** `ProtectedResourceMetadata` (RFC 9728, `of(...)` and `toJson()`) and `BearerChallenge`
+  (`header(...)`, RFC 6750 §3 and RFC 9728 §5.1; `forError(...)` turns a `TokenGuard` or `TokenVerifier` refusal into
+  the status and `WWW-Authenticate` header MCP clients follow), in `com.qeetgroup.qeetid.jwt`.
+- **`OAuth.registerClient`:** RFC 7591 registration of a public client, without the API key and never retried; its
+  refusals are `OAuthException`s `invalid_redirect_uri` and `invalid_client_metadata`.
+- **Self-registered applications:** `Applications.approve`, `getSelfRegistrationPolicy` and `setSelfRegistrationPolicy`
+  (`SelfRegistrationPolicy`, `SelfRegistrationPolicyParams`); `Application` gains `registration`, `externalClientId`,
+  `verified`, `pendingApproval`, `approvedAt`, `approvedBy` and `lastUsedAt`.
 
 ## [0.2.0] — 2026-12-17
 

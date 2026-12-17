@@ -257,6 +257,34 @@ public final class OAuth {
   }
 
   /**
+   * Registers a public client by RFC 7591 dynamic client registration, as an MCP client does. No
+   * API key is sent, and it is never retried. It joins an organization on the first sign-in that
+   * names one of its resources. A refusal is an {@code OAuthException} with {@code
+   * invalid_redirect_uri} or {@code invalid_client_metadata}.
+   *
+   * @param params the client's metadata
+   * @return the registration
+   */
+  public ClientRegistration registerClient(ClientRegistrationParams params) {
+    return registerClient(params, RequestOptions.none());
+  }
+
+  /**
+   * Registers a public client, with per-call settings. See {@link
+   * #registerClient(ClientRegistrationParams)}.
+   *
+   * @param params the client's metadata
+   * @param options per-call settings
+   * @return the registration
+   */
+  public ClientRegistration registerClient(
+      ClientRegistrationParams params, RequestOptions options) {
+    ApiRequest request =
+        ApiRequest.post("/v1/oauth/register").json(params).unauthenticated().neverRetry();
+    return http.execute(request, options, ClientRegistration.class);
+  }
+
+  /**
    * Starts an OpenID CIBA request (poll mode): the person is asked to approve it on their own
    * device.
    *

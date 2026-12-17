@@ -26,6 +26,16 @@ import org.jspecify.annotations.Nullable;
  * @param logoUri the logo uri
  * @param clientUri the client uri
  * @param webOrigins Browser origins allowed to call the token endpoints.
+ * @param registration How it came: {@code "administrator"}, or self-registered by an MCP client
+ *     ({@code "dynamic"}, {@code "metadata_document"}); others may be added
+ * @param externalClientId The client ID a self-registered application presents; empty for an
+ *     administrator's.
+ * @param verified False for a self-registered application.
+ * @param pendingApproval A self-registered application nobody signs in to until an administrator
+ *     approves it.
+ * @param approvedAt when it was approved; null when not approved, or an administrator's
+ * @param approvedBy who approved it; null when it needed no approval
+ * @param lastUsedAt when someone last started signing in through a self-registered application
  */
 public record Application(
     String id,
@@ -43,4 +53,11 @@ public record Application(
     @JsonProperty("frontchannel_logout_uri") String frontchannelLogoutUri,
     @JsonProperty("logo_uri") String logoUri,
     @JsonProperty("client_uri") String clientUri,
-    @JsonProperty("web_origins") List<String> webOrigins) {}
+    @JsonProperty("web_origins") List<String> webOrigins,
+    @Nullable String registration,
+    @JsonProperty("external_client_id") @Nullable String externalClientId,
+    boolean verified,
+    @JsonProperty("pending_approval") boolean pendingApproval,
+    @JsonProperty("approved_at") @Nullable Instant approvedAt,
+    @JsonProperty("approved_by") @Nullable String approvedBy,
+    @JsonProperty("last_used_at") @Nullable Instant lastUsedAt) {}

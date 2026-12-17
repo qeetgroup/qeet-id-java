@@ -303,7 +303,7 @@ class WebhookVerifierTest {
 
   @Test
   void listsTheCatalogue() {
-    assertEquals(46, WebhookEventTypes.ALL.size());
+    assertEquals(50, WebhookEventTypes.ALL.size());
     assertTrue(WebhookEventTypes.ALL.contains("user.created"));
     assertFalse(WebhookEventTypes.ALL.contains(WebhookEventTypes.TEST_PING));
   }

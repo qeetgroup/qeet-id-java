@@ -8,6 +8,10 @@ All notable changes to the Qeet ID Java SDK are documented here. The format foll
 
 ### Added
 
+- **Webhook events for account rights and consent.** `WebhookEventTypes` names `USER_ERASED` (an account
+  erased at its owner's request), `CONSENT_WITHDRAWN` (a person withdrew an application's access), and
+  `CONSENT_PURPOSE_GRANTED` and `CONSENT_PURPOSE_WITHDRAWN` (a person answered a consent purpose), as the API now
+  sends them.
 - **Test organizations:** `qeetId.organizations().testOrganizations()`, with `list(organizationId)` and
   `get(organizationId, testOrganizationId)`. `Organization` gains `parentOrganizationId`, set only on a test
   organization. Creating, joining, resetting and deleting one refuse API keys, so they aren't wrapped.

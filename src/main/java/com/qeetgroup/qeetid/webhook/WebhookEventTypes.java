@@ -24,6 +24,9 @@ public final class WebhookEventTypes {
   /** A person was deleted from the organization. */
   public static final String USER_DELETED = "user.deleted";
 
+  /** A person's account was erased at their own request. */
+  public static final String USER_ERASED = "user.erased";
+
   /** An administrator set a person's password, ending their sessions. */
   public static final String USER_PASSWORD_SET = "user.password_set";
 
@@ -138,6 +141,15 @@ public final class WebhookEventTypes {
   /** An application was locked out after too many wrong secrets. */
   public static final String OIDC_CLIENT_LOCKED_OUT = "oidc.client_locked_out";
 
+  /** A person withdrew an application's access to their account. */
+  public static final String CONSENT_WITHDRAWN = "consent.withdrawn";
+
+  /** A person gave consent to one of the organization's purposes. */
+  public static final String CONSENT_PURPOSE_GRANTED = "consent.purpose_granted";
+
+  /** A person withdrew consent to one of the organization's purposes. */
+  public static final String CONSENT_PURPOSE_WITHDRAWN = "consent.purpose_withdrawn";
+
   /** The organization was suspended, ending its sessions. */
   public static final String ORGANIZATION_SUSPENDED = "organization.suspended";
 
@@ -158,6 +170,7 @@ public final class WebhookEventTypes {
           USER_SUSPENDED,
           USER_REACTIVATED,
           USER_DELETED,
+          USER_ERASED,
           USER_PASSWORD_SET,
           USER_BULK_IMPORTED,
           AUTH_PASSWORD_CHANGED,
@@ -196,6 +209,9 @@ public final class WebhookEventTypes {
           CREDENTIAL_ISSUED,
           CREDENTIAL_REVOKED,
           OIDC_CLIENT_LOCKED_OUT,
+          CONSENT_WITHDRAWN,
+          CONSENT_PURPOSE_GRANTED,
+          CONSENT_PURPOSE_WITHDRAWN,
           ORGANIZATION_SUSPENDED,
           ORGANIZATION_REACTIVATED,
           ORGANIZATION_DELETED);

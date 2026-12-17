@@ -186,6 +186,16 @@ public final class Introspection {
         : null;
   }
 
+  /**
+   * Whether the token is a test organization's ({@code test_organization}); false for any other
+   * organization, whose tokens don't carry it.
+   *
+   * @return whether it is a test organization's token
+   */
+  public boolean testOrganization() {
+    return Boolean.TRUE.equals(claims.get("test_organization"));
+  }
+
   @Override
   public String toString() {
     return "Introspection[active=" + active() + ", sub=" + subject() + ", scope=" + scope() + "]";

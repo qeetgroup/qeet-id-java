@@ -259,7 +259,8 @@ class OAuthTest {
             "{\"active\":true,\"sub\":\"u_1\",\"scope\":\"files:read files:write\",\"aud\":[\"https://mcp.brightleaffoods.in\"],"
                 + "\"client_id\":\"app_1\",\"iss\":\"https://api.id.qeet.in\",\"token_type\":\"access_token\",\"exp\":1793870000,"
                 + "\"iat\":1793869000,\"organization_id\":\"t_1\",\"sid\":\"s_1\",\"actor_type\":\"agent\",\"agent_id\":\"agt_1\","
-                + "\"act\":{\"sub\":\"svc_1\"},\"resource\":\"https://mcp.brightleaffoods.in\"}");
+                + "\"act\":{\"sub\":\"svc_1\"},\"resource\":\"https://mcp.brightleaffoods.in\","
+                + "\"test_organization\":true}");
     Introspection answer = qeetId.oauth().introspect("at_1", client);
     assertTrue(answer.active());
     assertEquals("u_1", answer.subject());
@@ -276,6 +277,7 @@ class OAuthTest {
     assertEquals("agent", answer.actorType());
     assertEquals("agt_1", answer.agentId());
     assertEquals("svc_1", answer.actor());
+    assertTrue(answer.testOrganization());
     assertTrue(answer.claims().containsKey("act"));
     assertEquals(2, server.requests().size());
     Map<String, List<String>> form = server.lastRequest().form();
@@ -297,6 +299,7 @@ class OAuthTest {
     assertTrue(answer.audience().isEmpty());
     assertNull(answer.expiresAt());
     assertNull(answer.actor());
+    assertFalse(answer.testOrganization());
     assertEquals(List.of("refresh_token"), server.lastRequest().form().get("token_type_hint"));
   }
 

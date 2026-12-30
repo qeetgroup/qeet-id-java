@@ -28,6 +28,8 @@ public class TokenVerificationException extends QeetIDException {
     INVALID_ISSUER,
     /** The token was issued for another audience. */
     INVALID_AUDIENCE,
+    /** The token was issued in another organization ({@code organization_id}). */
+    INVALID_ORGANIZATION,
     /** The issuer's signing keys could not be fetched. */
     JWKS_UNAVAILABLE;
 

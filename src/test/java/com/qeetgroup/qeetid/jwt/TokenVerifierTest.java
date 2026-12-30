@@ -19,6 +19,7 @@ import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -30,6 +31,8 @@ class TokenVerifierTest {
   static final String ISSUER = "https://api.id.qeet.in";
   static final String AUDIENCE = "https://api.brightleaffoods.in";
   static final Instant NOW = Instant.parse("2026-11-05T10:00:00Z");
+  static final String ORGANIZATION = "7d2f9a1c-3b4e-4c5d-8e6f-1a2b3c4d5e6f";
+  static final String OTHER_ORGANIZATION = "3e8b1d70-9c2a-4f5e-b6d1-8a7c0e2f4b93";
 
   /** A clock the test moves. */
   static final class MutableClock extends Clock {
@@ -84,7 +87,7 @@ class TokenVerifierTest {
     claims.put("nbf", NOW.minusSeconds(10).getEpochSecond());
     claims.put("jti", "jti-1");
     claims.put("user_id", "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f");
-    claims.put("organization_id", "7d2f9a1c-3b4e-4c5d-8e6f-1a2b3c4d5e6f");
+    claims.put("organization_id", ORGANIZATION);
     claims.put("sid", "3f0d9a6c-0d5e-4f2c-9a7b-6e1c9d5a3b84");
     claims.put("scope", "users:read  audit:read");
     return claims;
@@ -209,6 +212,114 @@ class TokenVerifierTest {
     Map<String, Object> noSubject = claims();
     noSubject.remove("sub");
     assertEquals(Reason.MALFORMED_TOKEN, refusal(verifier, Jwts.token(key1, Map.of(), noSubject)));
+  }
+
+  // Organizations: every organization's tokens share the issuer.
+
+  private TokenVerifier.Builder builderFor(String audience) {
+    return TokenVerifier.builder()
+        .issuer(ISSUER)
+        .audience(audience)
+        .jwksUri(server.url() + "/.well-known/jwks.json")
+        .clock(clock);
+  }
+
+  /** A token whose {@code organization_id} is {@code organization}, JSON null included. */
+  private String tokenIn(@Nullable Object organization) {
+    Map<String, Object> claims = claims();
+    claims.put("organization_id", organization);
+    return Jwts.token(key1, Map.of(), claims);
+  }
+
+  private String tokenWithoutOrganization() {
+    Map<String, Object> claims = claims();
+    claims.remove("organization_id");
+    return Jwts.token(key1, Map.of(), claims);
+  }
+
+  @Test
+  void refusesATokenIssuedInAnotherOrganization() {
+    serveKeys(key1);
+    TokenVerifier verifier = builderFor(AUDIENCE).organizationIds(ORGANIZATION).build();
+    assertEquals(List.of(ORGANIZATION), verifier.organizationIds());
+    assertEquals(ORGANIZATION, verifier.verify(tokenIn(ORGANIZATION)).organizationId());
+
+    TokenVerificationException refused =
+        assertThrows(
+            TokenVerificationException.class, () -> verifier.verify(tokenIn(OTHER_ORGANIZATION)));
+    assertEquals(Reason.INVALID_ORGANIZATION, refused.reason());
+    assertEquals("invalid_organization", refused.code());
+    assertEquals("The token was issued in another organization.", refused.getMessage());
+    assertEquals(Reason.INVALID_ORGANIZATION, refusal(verifier, tokenWithoutOrganization()));
+    assertEquals(Reason.INVALID_ORGANIZATION, refusal(verifier, tokenIn(null)));
+    assertEquals(Reason.INVALID_ORGANIZATION, refusal(verifier, tokenIn("")));
+    assertEquals(Reason.INVALID_ORGANIZATION, refusal(verifier, tokenIn(List.of(ORGANIZATION))));
+    assertEquals(
+        Reason.INVALID_ORGANIZATION,
+        refusal(verifier, tokenIn(ORGANIZATION.toUpperCase(Locale.ROOT))));
+
+    // Checked after the audience: a token for another service is still INVALID_AUDIENCE.
+    Map<String, Object> elsewhere = claims();
+    elsewhere.put("aud", List.of("https://other.example"));
+    elsewhere.put("organization_id", OTHER_ORGANIZATION);
+    assertEquals(Reason.INVALID_AUDIENCE, refusal(verifier, Jwts.token(key1, Map.of(), elsewhere)));
+  }
+
+  @Test
+  void refusesAnotherOrganizationsServicePrincipalOnThePlatformAudience() {
+    serveKeys(key1);
+    TokenVerifier verifier = builderFor("qeet-id").organizationIds(ORGANIZATION).build();
+    Map<String, Object> service = claims();
+    service.put("aud", "qeet-id");
+    service.put("sub", "5b8e2c1d-7f3a-4e6b-9c0d-2a4f6e8b1c3d");
+    service.put("actor_type", "service");
+    service.remove("user_id");
+    service.remove("sid");
+    verifier.verify(Jwts.token(key1, Map.of(), service));
+    service.put("organization_id", OTHER_ORGANIZATION);
+    assertEquals(
+        Reason.INVALID_ORGANIZATION, refusal(verifier, Jwts.token(key1, Map.of(), service)));
+  }
+
+  @Test
+  void acceptsEachOfSeveralOrganizationsAndAnyWithoutTheCheck() {
+    serveKeys(key1);
+    TokenVerifier several =
+        builderFor(AUDIENCE).organizationIds(ORGANIZATION, OTHER_ORGANIZATION).build();
+    assertEquals(List.of(ORGANIZATION, OTHER_ORGANIZATION), several.organizationIds());
+    several.verify(tokenIn(ORGANIZATION));
+    several.verify(tokenIn(OTHER_ORGANIZATION));
+    assertEquals(
+        Reason.INVALID_ORGANIZATION,
+        refusal(several, tokenIn("9a0b1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d")));
+
+    serveKeys(key1);
+    TokenVerifier replaced =
+        builderFor(AUDIENCE)
+            .organizationIds(ORGANIZATION)
+            .organizationIds(OTHER_ORGANIZATION)
+            .build();
+    assertEquals(List.of(OTHER_ORGANIZATION), replaced.organizationIds());
+    replaced.verify(tokenIn(OTHER_ORGANIZATION));
+    assertEquals(Reason.INVALID_ORGANIZATION, refusal(replaced, tokenIn(ORGANIZATION)));
+
+    serveKeys(key1);
+    TokenVerifier any = builderFor(AUDIENCE).build();
+    assertEquals(List.of(), any.organizationIds());
+    any.verify(tokenIn(OTHER_ORGANIZATION));
+    any.verify(tokenWithoutOrganization());
+  }
+
+  @Test
+  void refusesAnInvalidOrganizationConfiguration() {
+    TokenVerifier.Builder builder = builderFor(AUDIENCE);
+    assertThrows(IllegalArgumentException.class, () -> builder.organizationIds());
+    assertThrows(IllegalArgumentException.class, () -> builder.organizationIds(""));
+    assertThrows(IllegalArgumentException.class, () -> builder.organizationIds(" "));
+    assertThrows(IllegalArgumentException.class, () -> builder.organizationIds(ORGANIZATION, ""));
+    assertThrows(NullPointerException.class, () -> builder.organizationIds((String[]) null));
+    assertThrows(NullPointerException.class, () -> builder.organizationIds(ORGANIZATION, null));
+    assertEquals(List.of(), builder.build().organizationIds(), "a refused call changes nothing");
   }
 
   @Test
@@ -582,6 +693,33 @@ class TokenVerifierTest {
     assertEquals(ISSUER, verifier.verify(Jwts.token(pq87, Map.of(), claims())).issuer());
     assertEquals(ISSUER, verifier.verify(Jwts.token(key1, Map.of(), claims())).issuer());
     assertEquals("/.well-known/jwks-pq.json", server.onlyRequest().path());
+  }
+
+  @Test
+  void checksTheOrganizationOfMlDsaTokens() {
+    assumeMlDsa();
+    Jwts.PqKey pq65 = Jwts.pqKey("pq65", "ML-DSA-65");
+    Jwts.PqKey pq87 = Jwts.pqKey("pq87", "ML-DSA-87");
+    serve(List.of(Jwts.jwk(key1), Jwts.jwk(pq65), Jwts.jwk(pq87)));
+    TokenVerifier verifier =
+        TokenVerifier.builder()
+            .issuer(ISSUER)
+            .audience(AUDIENCE)
+            .organizationIds(ORGANIZATION)
+            .jwksUri(server.url() + "/.well-known/jwks-pq.json")
+            .postQuantum()
+            .clock(clock)
+            .build();
+    Map<String, Object> theirs = claims();
+    theirs.put("organization_id", OTHER_ORGANIZATION);
+    for (Jwts.PqKey pq : List.of(pq65, pq87)) {
+      assertEquals(
+          ORGANIZATION, verifier.verify(Jwts.token(pq, Map.of(), claims())).organizationId());
+      assertEquals(
+          Reason.INVALID_ORGANIZATION, refusal(verifier, Jwts.token(pq, Map.of(), theirs)));
+    }
+    assertEquals(
+        Reason.INVALID_ORGANIZATION, refusal(verifier, Jwts.token(key1, Map.of(), theirs)));
   }
 
   @Test

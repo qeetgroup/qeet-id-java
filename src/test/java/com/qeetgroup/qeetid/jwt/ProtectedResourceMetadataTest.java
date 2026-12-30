@@ -82,7 +82,8 @@ class ProtectedResourceMetadataTest {
     for (Throwable error :
         List.of(
             new AuthenticationException(ApiError.of(401, "invalid_token", "inactive")),
-            new TokenVerificationException(Reason.TOKEN_EXPIRED, "expired"))) {
+            new TokenVerificationException(Reason.TOKEN_EXPIRED, "expired"),
+            new TokenVerificationException(Reason.INVALID_ORGANIZATION, "another organization"))) {
       assertEquals(
           new BearerChallenge(
               401, "Bearer error=\"invalid_token\", resource_metadata=\"" + METADATA + "\""),

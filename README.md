@@ -26,7 +26,7 @@
 | 🔁 **Safe retries** | Exponential backoff with jitter and `Retry-After`, only for requests that can't act twice. Idempotency keys sent automatically on the nine creates the API makes idempotent |
 | 📄 **Pagination** | Iterate or stream a paged list and every item arrives, page by page; whole lists say when they were `truncated` |
 | 🪝 **Webhooks** | Timestamped HMAC-SHA256 verification in constant time, two secrets during a rotation, a five-minute replay window, typed events |
-| 🔑 **Access tokens** | Local ES256 and RS256 verification against the issuer's signing keys with the JDK's own cryptography, a required issuer and audience, and a cached, rate-limited key set; ML-DSA-65/87 (post-quantum) with `postQuantum()` |
+| 🔑 **Access tokens** | Local ES256 and RS256 verification against the issuer's signing keys with the JDK's own cryptography, a required issuer and audience, an organization check, and a cached, rate-limited key set; ML-DSA-65/87 (post-quantum) with `postQuantum()` |
 | 🤝 **OAuth** | Client credentials (cached by the client for you), authorization code, refresh, token exchange, device and CIBA grants, introspection, revocation, a token guard |
 | 🪶 **Lean** | `java.net.http` for HTTP, `System.Logger` for logs, the JDK for crypto: Jackson is the one runtime dependency, and stays out of the API |
 
@@ -371,19 +371,26 @@ To accept Qeet ID access tokens in your own API, verify them locally against the
 TokenVerifier verifier = TokenVerifier.builder()
     .discovery(Discovery.fetch(QeetID.DEFAULT_BASE_URL))     // the issuer and the JWKS URI
     .audience("https://api.brightleaffoods.in")
+    .organizationIds(System.getenv("QEET_ID_ORGANIZATION_ID"))   // your organization's ID
     .build();
 
 AccessTokenClaims claims = verifier.verify(bearerToken);      // throws TokenVerificationException
 claims.subject(); claims.organizationId(); claims.hasScope("invoices:read");
 ```
 
+**Set `organizationIds`.** Every Qeet ID organization's tokens come from the same issuer, and a token asked for without
+a resource, such as a service principal's, has the same audience (`qeet-id`) in every organization. Issuer and audience
+alone let another organization's token in, with the scopes its own owner gave it. With `organizationIds`, a token whose
+`organization_id` is not yours is refused with `INVALID_ORGANIZATION` (code `invalid_organization`). An API that serves
+several organizations passes each of their IDs: `.organizationIds(firstId, secondId)`.
+
 Or configure it directly with `.issuer(…)` and `.jwksUri(…)`. Both the issuer and an audience are required. The verifier
 accepts ES256 and RS256 (RSA keys of 2048 bits or more), each key only in its own algorithm, needs a known `kid`, checks
-`iss`, `aud`, `exp`, `nbf` and `iat` with 30 seconds of clock skew (`clockSkew`), caches the keys for the key set's
-`Cache-Control: max-age`, held between 30 seconds and an hour (five minutes without one), refetches them for an unknown
-`kid` at most every 30 seconds, and keeps using the keys it has if the issuer is briefly unreachable, until they are an
-hour old. So it follows the issuer's key rotation by itself: a new key is published a week before it signs, and a
-withdrawn one stops verifying within the hour.
+`iss`, `aud`, `organization_id` (with `organizationIds`), `exp`, `nbf` and `iat` with 30 seconds of clock skew
+(`clockSkew`), caches the keys for the key set's `Cache-Control: max-age`, held between 30 seconds and an hour (five
+minutes without one), refetches them for an unknown `kid` at most every 30 seconds, and keeps using the keys it has if
+the issuer is briefly unreachable, until they are an hour old. So it follows the issuer's key rotation by itself: a new
+key is published a week before it signs, and a withdrawn one stops verifying within the hour.
 
 An application can have its tokens signed with ML-DSA-65 or ML-DSA-87 (FIPS 204, RFC 9964) instead of ES256. Their keys
 are published apart, at the discovery document's `pq_jwks_uri`. Add `.postQuantum()` to read that key set; the verifier

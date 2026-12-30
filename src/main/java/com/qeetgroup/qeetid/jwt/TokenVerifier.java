@@ -47,20 +47,24 @@ import org.jspecify.annotations.Nullable;
  * TokenVerifier verifier = TokenVerifier.builder()
  *     .discovery(Discovery.fetch(QeetID.DEFAULT_BASE_URL))   // issuer and JWKS URI
  *     .audience("https://api.brightleaffoods.in")
+ *     .organizationIds(organizationId)                        // your organization's ID
  *     .build();
  * AccessTokenClaims claims = verifier.verify(bearerToken);    // throws TokenVerificationException
  * }</pre>
+ *
+ * <p>Every organization's tokens share one issuer, so pass {@link Builder#organizationIds}: without
+ * it, another organization's token is accepted.
  *
  * <p>It accepts ES256 and RS256 (with keys of 2048 bits or more), and with {@link
  * Builder#postQuantum()} ML-DSA-65 and ML-DSA-87 (FIPS 204, RFC 9964) too, each key only in its own
  * algorithm, so {@code none}, HMAC and algorithm confusion are refused. ML-DSA needs a Java runtime
  * that has it: JDK 24 or later, or a registered provider such as Bouncy Castle. It needs a known
- * {@code kid}; it checks the signature, {@code iss}, {@code aud}, {@code exp}, {@code nbf} and
- * {@code iat}, with a clock leeway (30 seconds by default). Keys are cached for the key set's
- * {@code Cache-Control: max-age}, held between 30 seconds and an hour (five minutes when it has
- * none); a token naming an unknown {@code kid} refetches them at most every 30 seconds, so made-up
- * kids can't flood the issuer. If a refresh fails, the keys already held keep verifying until they
- * are an hour old.
+ * {@code kid}; it checks the signature, {@code iss}, {@code aud}, {@code exp}, {@code nbf}, {@code
+ * iat} and, with {@link Builder#organizationIds}, {@code organization_id}, with a clock leeway (30
+ * seconds by default). Keys are cached for the key set's {@code Cache-Control: max-age}, held
+ * between 30 seconds and an hour (five minutes when it has none); a token naming an unknown {@code
+ * kid} refetches them at most every 30 seconds, so made-up kids can't flood the issuer. If a
+ * refresh fails, the keys already held keep verifying until they are an hour old.
  *
  * <p>A token verified offline stays valid until it expires (minutes), even if its session was
  * revoked meanwhile. Where revocation must take effect at once, introspect instead ({@code
@@ -106,6 +110,10 @@ public final class TokenVerifier {
 
   private final String issuer;
   private final List<String> audiences;
+
+  /** The organizations a token may be issued in; empty when any may. */
+  private final List<String> organizationIds;
+
   private final URI jwksUri;
   private final @Nullable URI classicJwksUri;
 
@@ -133,6 +141,7 @@ public final class TokenVerifier {
   private TokenVerifier(Builder builder, String issuer, URI jwksUri, @Nullable URI classicJwksUri) {
     this.issuer = issuer;
     this.audiences = List.copyOf(builder.audiences);
+    this.organizationIds = builder.organizationIds;
     this.jwksUri = jwksUri;
     this.classicJwksUri = classicJwksUri;
     this.noPqKeySet = builder.discovered && builder.pqJwksUri == null;
@@ -174,6 +183,16 @@ public final class TokenVerifier {
    */
   public List<String> audiences() {
     return audiences;
+  }
+
+  /**
+   * The organizations a token may be issued in ({@code organization_id}); empty when the verifier
+   * was built without {@link Builder#organizationIds}, and any organization's token passes.
+   *
+   * @return the organization IDs
+   */
+  public List<String> organizationIds() {
+    return organizationIds;
   }
 
   /**
@@ -272,6 +291,14 @@ public final class TokenVerifier {
       throw new TokenVerificationException(
           Reason.INVALID_AUDIENCE, "The token was not issued for this audience.");
     }
+    JsonNode organization = payload.get("organization_id");
+    if (!organizationIds.isEmpty()
+        && (organization == null
+            || !organization.isTextual()
+            || !organizationIds.contains(organization.asText()))) {
+      throw new TokenVerificationException(
+          Reason.INVALID_ORGANIZATION, "The token was issued in another organization.");
+    }
     if (!payload.path("sub").isTextual()) {
       throw new TokenVerificationException(
           Reason.MALFORMED_TOKEN, "The token has no subject (sub).");
@@ -287,6 +314,8 @@ public final class TokenVerifier {
         + issuer
         + ", audiences="
         + audiences
+        + ", organizationIds="
+        + organizationIds
         + ", jwksUri="
         + jwksUri
         + ", postQuantum="
@@ -641,6 +670,7 @@ public final class TokenVerifier {
   public static final class Builder {
     private @Nullable String issuer;
     private final List<String> audiences = new ArrayList<>();
+    private List<String> organizationIds = List.of();
     private @Nullable URI jwksUri;
     private @Nullable String pqJwksUri;
     private boolean discovered;
@@ -681,6 +711,34 @@ public final class TokenVerifier {
         throw new IllegalArgumentException("audience must not be blank.");
       }
       audiences.add(audience);
+      return this;
+    }
+
+    /**
+     * The organizations whose tokens are accepted: your organization's ID, or the IDs of the
+     * organizations your API serves. A token whose {@code organization_id} is not exactly one of
+     * them, or that has none, is refused with {@code INVALID_ORGANIZATION}. Every organization's
+     * tokens share one issuer, and tokens asked for without a resource (a service principal's
+     * always) share the audience {@code qeet-id}, so without this another organization's token is
+     * accepted. A later call replaces an earlier one.
+     *
+     * @param organizationIds one or more organization IDs
+     * @return this builder
+     * @throws IllegalArgumentException when no ID is given, or one is blank
+     */
+    public Builder organizationIds(String... organizationIds) {
+      Objects.requireNonNull(organizationIds, "organizationIds");
+      if (organizationIds.length == 0) {
+        throw new IllegalArgumentException(
+            "organizationIds needs your organization's ID, or several.");
+      }
+      for (String id : organizationIds) {
+        Objects.requireNonNull(id, "organizationIds");
+        if (id.isBlank()) {
+          throw new IllegalArgumentException("organizationIds must not be blank.");
+        }
+      }
+      this.organizationIds = List.of(organizationIds);
       return this;
     }
 

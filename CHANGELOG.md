@@ -40,6 +40,15 @@ All notable changes to the Qeet ID Java SDK are documented here. The format foll
   `AuditAnomaly` gains `details` and `resolution` (its record constructor takes two more components), and the
   reasons `dormant_admin`, `admin_reactivated` and `grant_spike`.
 
+### Security
+
+- **`TokenVerifier.Builder.organizationIds(...)`.** Every organization's tokens share one issuer, and tokens asked for
+  without a resource (a service principal's always) share the audience `qeet-id`, so a verifier checking only the
+  issuer and audience took another organization's token. With `organizationIds(ids...)`, a token whose
+  `organization_id` isn't one of them, or has none, is refused with the new `TokenVerificationException.Reason`
+  `INVALID_ORGANIZATION` (code `invalid_organization`). No ID, or a blank one, is refused when set.
+  `TokenVerifier.organizationIds()` lists them. The README and Javadoc examples pass it.
+
 ## [0.2.0] — 2026-12-17
 
 Follows the API's rename of tenant to organization, and its single OAuth token endpoint. The API accepts no old names

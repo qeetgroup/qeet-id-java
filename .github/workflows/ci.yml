@@ -26,13 +26,13 @@ jobs:
           fetch-depth: 0 # the pull request's commits, for the secret scan
           persist-credentials: false
       - name: Validate the Gradle wrapper
-        uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       # JDK 25 compiles (with --release 17); Error Prone needs 21 or later.
       - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
         with:
           distribution: temurin
           java-version: "25"
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       - name: Compile
         run: ./gradlew compileJava compileTestJava -Porg.gradle.java.installations.fromEnv=JAVA_HOME_25_X64
@@ -42,7 +42,7 @@ jobs:
 
       # gradle.lockfile records every resolved version, so the scan reads exactly what is built and shipped.
       - name: Dependency audit
-        uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+        uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
         with:
           scan-args: |-
             --lockfile=gradle.lockfile
